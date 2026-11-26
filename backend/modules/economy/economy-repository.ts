@@ -6,12 +6,26 @@ import {
     setAchievementProgress,
     updateGoalProgress,
 } from '../gamification/gamification-repository';
-import { getVNDateKey, getVNDateString, isVNWeekend } from '../../utils/tierLimits';
+import { getTierLimit, getUserTier, getVNDateKey, getVNDateString, isVNWeekend } from '../../utils/tierLimits';
+import {
+    computeBrokenAtMs,
+    getStreakStatus,
+    parseIsoDateToUtcMs,
+    parseUtcTimestampMs,
+    STREAK_RESTORE_WINDOW_MS,
+} from '../../utils/streak';
 
 const PERMANENT_ITEM_TYPES = new Set(['AVATAR', 'COVER_PHOTO', 'THEME']);
-const TOGGLEABLE_BOOSTER_TYPES = new Set(['STREAK_FREEZE', 'EXP_BOOSTER', 'RANK_BOOST', 'RANK_SHIELD']);
+const TOGGLEABLE_BOOSTER_TYPES = new Set([
+    'STREAK_FREEZE',
+    'EXP_BOOSTER',
+    'COIN_BOOSTER',
+    'RANK_BOOST',
+    'RANK_SHIELD',
+]);
 const MYSTERY_REWARD_POOL_TYPES = [
     'EXP_BOOSTER',
+    'COIN_BOOSTER',
     'RANK_BOOST',
     'RANK_SHIELD',
     'STREAK_FREEZE',
@@ -23,11 +37,6 @@ const MYSTERY_BOX_DAILY_TTL_SEC = 90000;
 
 function getMysteryBoxRedisKey(userId: string): string {
     return `store:mystery_box:daily:${userId}:${getVNDateKey()}`;
-}
-
-function parseIsoDateToUtcMs(dateStr: string): number {
-    const [year, month, day] = dateStr.split('-').map(Number);
-    return Date.UTC(year || 1970, (month || 1) - 1, day || 1);
 }
 
 async function hasOpenedMysteryBoxToday(userId: string): Promise<boolean> {
@@ -105,16 +114,18 @@ function pickMysteryRewardCandidate(candidates: any[], weekend: boolean) {
     // Trọng số theo ngày thường vs cuối tuần (Freeze & Restore tăng mạnh vào Thứ 7 / Chủ Nhật)
     const typeWeights: Record<string, number> = weekend
         ? {
-              EXP_BOOSTER: 26,
-              RANK_BOOST: 22,
-              RANK_SHIELD: 22,
+              EXP_BOOSTER: 18,
+              COIN_BOOSTER: 18,
+              RANK_BOOST: 17,
+              RANK_SHIELD: 17,
               STREAK_FREEZE: 15,
               STREAK_RESTORE: 15,
           }
         : {
-              EXP_BOOSTER: 40,
-              RANK_BOOST: 28,
-              RANK_SHIELD: 27,
+              EXP_BOOSTER: 25,
+              COIN_BOOSTER: 25,
+              RANK_BOOST: 22.5,
+              RANK_SHIELD: 22.5,
               STREAK_FREEZE: 2.5,
               STREAK_RESTORE: 2.5,
           };
@@ -382,10 +393,15 @@ export const useOrToggleItemInDb = async (userId: string, itemId: string) => {
             ? (nextActive ? 'Đã bật chế độ tự động Đóng băng chuỗi!' : 'Đã tắt chế độ tự động Đóng băng chuỗi.')
             : (nextActive ? `Đã kích hoạt "${item.name}" cho trận Arena tiếp theo!` : `Đã tạm tắt "${item.name}".`);
 
+        const streakInfo = item.type === 'STREAK_FREEZE'
+            ? await getStreakStatus(userId)
+            : undefined;
+
         return {
             action: 'toggled' as const,
             itemType: item.type,
             isActive: nextActive,
+            ...(streakInfo ? { streakInfo } : {}),
             message: actionLabel,
         };
     }
@@ -403,7 +419,7 @@ export const useOrToggleItemInDb = async (userId: string, itemId: string) => {
             if (!owned) throw new Error('NOT_OWNED');
 
             const [walletRows] = await connection.execute(
-                `SELECT current_streak, longest_streak, previous_streak,
+                `SELECT current_streak, longest_streak, previous_streak, streak_broken_at,
                         DATE_FORMAT(last_study_date, '%Y-%m-%d') AS last_study_str
                  FROM wallets WHERE user_id = ? FOR UPDATE`,
                 [userId]
@@ -412,20 +428,66 @@ export const useOrToggleItemInDb = async (userId: string, itemId: string) => {
             if (!wallet) throw new Error('NO_LOST_STREAK');
 
             const todayStr = getVNDateString();
+            const nowMs = Date.now();
             const lastStudyStr: string | null = wallet.last_study_str || null;
             const currentStreak = Number(wallet.current_streak || 0);
             const previousStreak = Number(wallet.previous_streak || 0);
+            const storedBrokenAtMs = parseUtcTimestampMs(wallet.streak_broken_at);
+            const hasStoredWindow =
+                previousStreak > 0 &&
+                storedBrokenAtMs !== null &&
+                storedBrokenAtMs + STREAK_RESTORE_WINDOW_MS > nowMs;
 
             let restoredStreak = 0;
-            if (lastStudyStr === todayStr && previousStreak > currentStreak) {
-                // Đã học 1 bài hôm nay làm chuỗi reset về 1 và lưu previous_streak = 7 -> hồi về 7 + 1 = 8
-                restoredStreak = previousStreak + 1;
+
+            if (lastStudyStr === todayStr) {
+                if (previousStreak > 0 && storedBrokenAtMs !== null) {
+                    if (!hasStoredWindow) throw new Error('RESTORE_WINDOW_EXPIRED');
+                    restoredStreak = previousStreak + currentStreak;
+                }
             } else if (lastStudyStr) {
                 const diffDays = Math.round(
                     (parseIsoDateToUtcMs(todayStr) - parseIsoDateToUtcMs(lastStudyStr)) / (1000 * 60 * 60 * 24)
                 );
-                if (diffDays > 1 && currentStreak > 0) {
-                    // Nghỉ > 1 ngày chưa học bài nào hôm nay, DB vẫn giữ chuỗi cũ 7 -> hồi ngay lên 7 + 1 = 8
+
+                if (diffDays === 1) {
+                    if (previousStreak > 0 && storedBrokenAtMs !== null) {
+                        if (!hasStoredWindow) throw new Error('RESTORE_WINDOW_EXPIRED');
+                        restoredStreak = previousStreak + currentStreak + 1;
+                    }
+                } else if (diffDays > 1 && currentStreak > 0) {
+                    const tier = await getUserTier(userId);
+                    const hasElite = Boolean(getTierLimit('autoStreakImmunity', tier));
+                    if (hasElite) throw new Error('STREAK_STILL_PROTECTED');
+
+                    const daysMissed = diffDays - 1;
+                    const [freezeItemRows] = await connection.execute(
+                        `SELECT ui.id, ui.quantity
+                         FROM user_items ui
+                         JOIN items i ON ui.item_id = i.id
+                         WHERE ui.user_id = ? AND i.type = 'STREAK_FREEZE' AND ui.is_active = TRUE AND ui.quantity > 0
+                         FOR UPDATE`,
+                        [userId]
+                    );
+                    const freezeRows = freezeItemRows as Array<{ id: string; quantity: number }>;
+                    const totalActiveFreeze = freezeRows.reduce((sum, r) => sum + Number(r.quantity || 0), 0);
+
+                    if (totalActiveFreeze >= daysMissed) {
+                        throw new Error('STREAK_STILL_PROTECTED');
+                    }
+
+                    const brokenAtMs = computeBrokenAtMs(lastStudyStr, totalActiveFreeze);
+                    if (brokenAtMs + STREAK_RESTORE_WINDOW_MS <= nowMs) {
+                        throw new Error('RESTORE_WINDOW_EXPIRED');
+                    }
+
+                    // Nếu user đang bật Freeze nhưng không đủ cho kỳ nghỉ, trừ phần Freeze đã đỡ các ngày đầu
+                    for (const fRow of freezeRows) {
+                        if (Number(fRow.quantity || 0) > 0) {
+                            await connection.execute(`DELETE FROM user_items WHERE id = ?`, [fRow.id]);
+                        }
+                    }
+
                     restoredStreak = currentStreak + 1;
                 }
             }
@@ -444,7 +506,7 @@ export const useOrToggleItemInDb = async (userId: string, itemId: string) => {
             const newLongest = Math.max(Number(wallet.longest_streak || 0), restoredStreak);
             await connection.execute(
                 `UPDATE wallets
-                 SET current_streak = ?, longest_streak = ?, previous_streak = 0, last_study_date = ?
+                 SET current_streak = ?, longest_streak = ?, previous_streak = 0, streak_broken_at = NULL, last_study_date = ?
                  WHERE user_id = ?`,
                 [restoredStreak, newLongest, todayStr, userId]
             );
@@ -452,11 +514,13 @@ export const useOrToggleItemInDb = async (userId: string, itemId: string) => {
             await connection.commit();
 
             await setAchievementProgress(userId, 'current_streak', restoredStreak);
+            const streakInfo = await getStreakStatus(userId);
 
             return {
                 action: 'restored' as const,
                 itemType: 'STREAK_RESTORE',
                 restoredStreak,
+                streakInfo,
                 message: `Khôi phục thành công! Chuỗi ngày học của bạn đã trở lại ${restoredStreak} ngày.`,
             };
         } catch (err) {

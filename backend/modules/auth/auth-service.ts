@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import { v4 as uuidv4 } from 'uuid';
 import jwt from 'jsonwebtoken';
 import { createUserWithWallet, findUserByEmail, saveOtp, verifyAndDeleteOtp, checkOtp, activateUser, findUserById, updatePassword, updatePendingUser, findUserWithPasswordById, updatePasswordById } from './auth-repository';
+import { getStreakStatus } from '../../utils/streak';
 import { AppError } from '../../errors/AppError';
 import { sendOtpEmail, sendAccountActivatedEmail } from '../email/email.service';
 
@@ -138,7 +139,12 @@ export const getMe = async (userId: string) => {
     if (user.status === 'BANNED') {
         throw new AppError('Tài khoản đã bị khóa. Vui lòng liên hệ hỗ trợ.', 403);
     }
-    return user;
+    const streakInfo = await getStreakStatus(userId);
+    return {
+        ...user,
+        current_streak: streakInfo.displayStreak,
+        streak_info: streakInfo,
+    };
 };
 
 export const forgotPassword = async (data: any) => {

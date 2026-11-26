@@ -14,6 +14,7 @@ import {
   Play, Pause, RotateCcw, RotateCw, Timer, Repeat, BookOpen, Loader2, PlusCircle, Check, BrainCircuit, BookMarked, Notebook, Save, Captions, CaptionsOff, Volume2, X, MoveLeft, Lightbulb, AlertTriangle, AlertCircle, Trash2, Clock, Video as VideoIcon, Crown, Globe, Star, Zap
 } from "lucide-react";
 import { toast } from "sonner";
+import { emitStreakUpdate } from "../../utils/streakHelper";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -820,6 +821,7 @@ export function ShadowingView() {
       if (res.ok && data.status === 'success') {
         setFeedback(data.data);
         setFeedbackKey((prev) => prev + 1);
+        emitStreakUpdate(data.data?.streakInfo);
         if (data.data?.quota) {
           setPronunciationQuota(data.data.quota);
         } else {

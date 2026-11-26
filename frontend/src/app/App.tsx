@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { SidebarProvider, SidebarInset, SidebarTrigger } from "./components/ui/sidebar";
 import { AppSidebar } from "./components/AppSidebar";
@@ -34,8 +34,30 @@ import { ChatDialog } from "./components/global/ChatDialog";
 import { SocialProvider, useSocial } from "./features/social/SocialContext";
 import { getChatSocket } from "./features/social/chat-socket";
 import { Badge } from "./components/ui/badge";
-import { AlertTriangle, CircleDollarSign, Clock, Flame, Gem, ShieldCheck } from "lucide-react";
+import { Button } from "./components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "./components/ui/popover";
+import {
+  AlertTriangle,
+  CircleDollarSign,
+  Clock,
+  Flame,
+  Gem,
+  Loader2,
+  RotateCcw,
+  ShieldCheck,
+  Snowflake,
+  ShoppingBag,
+} from "lucide-react";
 import { AnimatedBalanceNumber } from "./components/dashboard/store/StoreEffects";
+import { toast } from "sonner";
+import {
+  createDefaultStreakInfo,
+  formatRestoreCountdown,
+  getStreakVisualMeta,
+  navigateToStreakRestoreStore,
+  restoreStreakUsingItem,
+  type StreakStatusInfo,
+} from "./utils/streakHelper";
 import { MaintenancePage } from "./components/global/MaintenancePage";
 import { tokenStore } from "./services/tokenStore";
 import {
@@ -83,6 +105,15 @@ function AppContent() {
   const [coins, setCoins] = useState(0);
   const [diamonds, setDiamonds] = useState(0);
   const [userStreak, setUserStreak] = useState(0);
+  const [streakInfo, setStreakInfo] = useState<StreakStatusInfo | null>(null);
+  const [streakPopoverOpen, setStreakPopoverOpen] = useState(false);
+  const [restoringStreak, setRestoringStreak] = useState(false);
+  const [streakNowMs, setStreakNowMs] = useState<number>(() => Date.now());
+  const [initialStoreNav, setInitialStoreNav] = useState<{
+    tab?: "store" | "inventory";
+    category?: string;
+    nonce: number;
+  }>({ nonce: 0 });
   const [userRole, setUserRole] = useState<string | null>(() => localStorage.getItem("lexicore_user_role"));
   const [authResolved, setAuthResolved] = useState(false);
   const [creatorStatus, setCreatorStatus] = useState<string | null>(null);
@@ -187,9 +218,9 @@ function AppContent() {
 
   const { isChatOpen, setIsChatOpen, openChatWithFriend } = useSocial();
 
-  useEffect(() => {
+  const syncAuthMe = useCallback(() => {
     const token = tokenStore.getToken();
-    fetch("/api/auth/me", {
+    return fetch("/api/auth/me", {
       credentials: "include",
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     })
@@ -201,7 +232,14 @@ function AppContent() {
         if (!data) return;
         if (data?.coin_balance !== undefined) setCoins(data.coin_balance);
         if (data?.diamond_balance !== undefined) setDiamonds(Number(data.diamond_balance || 0));
-        if (data?.current_streak !== undefined) setUserStreak(Number(data.current_streak || 0));
+        if (data?.streak_info) {
+          setStreakInfo(data.streak_info);
+          setUserStreak(Number(data.streak_info.displayStreak ?? data.current_streak ?? 0));
+        } else if (data?.current_streak !== undefined) {
+          const val = Number(data.current_streak || 0);
+          setUserStreak(val);
+          setStreakInfo(createDefaultStreakInfo(val, data?.tier === "ELITE"));
+        }
         if (data?.role) {
           const normalizedRole = data.role.toLowerCase();
           setUserRole(normalizedRole);
@@ -217,15 +255,32 @@ function AppContent() {
           if (data.tier) localStorage.setItem("lexicore_user_tier", data.tier);
         }
       })
-      .catch(() => { })
-      .finally(() => setAuthResolved(true));
+      .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    syncAuthMe().finally(() => setAuthResolved(true));
+  }, [syncAuthMe]);
+
+  useEffect(() => {
+    if (!streakInfo?.canRestore) return;
+    setStreakNowMs(Date.now());
+    const timer = window.setInterval(() => setStreakNowMs(Date.now()), 60000);
+    return () => window.clearInterval(timer);
+  }, [streakInfo?.canRestore]);
 
   // Lắng nghe sự kiện chuyển hướng tab toàn cục (ví dụ từ Chat chuyển sang Community)
   useEffect(() => {
     const handleNavigateTab = (e: any) => {
       if (e.detail?.arenaTab) {
         setInitialArenaTab(e.detail.arenaTab);
+      }
+      if (e.detail?.tab === "store" && (e.detail?.storeTab || e.detail?.storeCategory)) {
+        setInitialStoreNav((prev) => ({
+          tab: e.detail.storeTab,
+          category: e.detail.storeCategory,
+          nonce: prev.nonce + 1,
+        }));
       }
       if (e.detail?.tab) {
         setActiveTab(e.detail.tab);
@@ -236,6 +291,7 @@ function AppContent() {
         setUserTier(e.detail.tier);
         if (e.detail.tier) localStorage.setItem("lexicore_user_tier", e.detail.tier);
         else localStorage.removeItem("lexicore_user_tier");
+        syncAuthMe();
       }
     };
     const handleWalletChange = (e: any) => {
@@ -245,9 +301,15 @@ function AppContent() {
       if (e.detail?.diamondBalance !== undefined) {
         setDiamonds(Number(e.detail.diamondBalance));
       }
-      if (e.detail?.streak !== undefined) {
+      if (e.detail?.streakInfo) {
+        setStreakInfo(e.detail.streakInfo);
+        setUserStreak(Number(e.detail.streakInfo.displayStreak ?? 0));
+      } else if (e.detail?.streak !== undefined) {
         setUserStreak(Number(e.detail.streak));
       }
+    };
+    const handleStreakRefresh = () => {
+      syncAuthMe();
     };
     const handleOpenFriendlyInvite = () => {
       setTargetFriendForInvite(null);
@@ -274,6 +336,7 @@ function AppContent() {
     window.addEventListener("navigate-tab", handleNavigateTab);
     window.addEventListener("membership-tier-change", handleTierChange);
     window.addEventListener("wallet-balance-change", handleWalletChange);
+    window.addEventListener("streak-status-refresh", handleStreakRefresh);
     window.addEventListener("arena:open_friendly_invite", handleOpenFriendlyInvite);
     window.addEventListener("arena:challenge_user", handleChallengeUser);
     window.addEventListener("arena:close_friendly_invite", handleCloseFriendlyInvite);
@@ -281,11 +344,12 @@ function AppContent() {
       window.removeEventListener("navigate-tab", handleNavigateTab);
       window.removeEventListener("membership-tier-change", handleTierChange);
       window.removeEventListener("wallet-balance-change", handleWalletChange);
+      window.removeEventListener("streak-status-refresh", handleStreakRefresh);
       window.removeEventListener("arena:open_friendly_invite", handleOpenFriendlyInvite);
       window.removeEventListener("arena:challenge_user", handleChallengeUser);
       window.removeEventListener("arena:close_friendly_invite", handleCloseFriendlyInvite);
     };
-  }, []);
+  }, [syncAuthMe]);
 
   const handleChallenge = (friend?: any) => {
     setFriendsOpen(false);
@@ -328,7 +392,13 @@ function AppContent() {
       case "community": return <CommunityView />;
       case "private-space": return <PrivateSpaceView onNavigateTab={setActiveTab} userRole={userRole || "user"} creatorStatus={creatorStatus} />;
       case "creator": return <CreatorStudioView onNavigateTab={setActiveTab} userRole={userRole || "user"} creatorStatus={creatorStatus} />;
-      case "store": return <StoreView />;
+      case "store": return (
+        <StoreView
+          initialMainTab={initialStoreNav.tab}
+          initialCategory={initialStoreNav.category}
+          navNonce={initialStoreNav.nonce}
+        />
+      );
       case "achievements": return <AchievementsView />;
       case "admin":
       case "admin-economy": return <AdminView />;
@@ -415,26 +485,165 @@ function AppContent() {
               <ChatButton onClick={() => setIsChatOpen(true)} />
               {/* Notifications */}
               <NotificationPopover />
-              {/* User badge */}
-              <Badge
-                variant="secondary"
-                className={`text-xs px-2.5 py-1 inline-flex items-center gap-1.5 font-medium ${
-                  userTier === "ELITE"
-                    ? "border border-amber-400/60 bg-amber-500/10 text-amber-700 dark:text-amber-300"
-                    : ""
-                }`}
-                title={
-                  userTier === "ELITE"
-                    ? "Chuỗi Streak được bảo vệ tự động bởi gói ELITE"
-                    : "Chuỗi ngày học liên tục"
-                }
-              >
-                <Flame className="w-3.5 h-3.5 shrink-0 text-zinc-900 dark:text-zinc-100" strokeWidth={1.75} />
-                <span>{userStreak} day streak</span>
-                {userTier === "ELITE" && (
-                  <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-                )}
-              </Badge>
+              {/* Streak Pill + 48h Restore Indicator */}
+              {(() => {
+                const resolvedStreak =
+                  streakInfo ?? createDefaultStreakInfo(userStreak, userTier === "ELITE");
+                const flameMeta = getStreakVisualMeta(
+                  resolvedStreak.flameState,
+                  resolvedStreak.displayStreak
+                );
+                const countdownCompact = resolvedStreak.canRestore
+                  ? formatRestoreCountdown(resolvedStreak.restoreExpiresAt, streakNowMs, true)
+                  : "";
+                const countdownFull = resolvedStreak.canRestore
+                  ? formatRestoreCountdown(resolvedStreak.restoreExpiresAt, streakNowMs, false)
+                  : "";
+
+                const handleHeaderRestore = async () => {
+                  if (!resolvedStreak.canRestore) return;
+                  if (resolvedStreak.hasRestoreItem && resolvedStreak.restoreItemId) {
+                    setRestoringStreak(true);
+                    try {
+                      const result = await restoreStreakUsingItem(resolvedStreak.restoreItemId);
+                      if (result.ok) {
+                        toast.success(result.message);
+                        setStreakPopoverOpen(false);
+                        await syncAuthMe();
+                      } else {
+                        toast.error(result.message);
+                      }
+                    } finally {
+                      setRestoringStreak(false);
+                    }
+                  } else {
+                    setStreakPopoverOpen(false);
+                    navigateToStreakRestoreStore(false);
+                  }
+                };
+
+                return (
+                  <Popover open={streakPopoverOpen} onOpenChange={setStreakPopoverOpen}>
+                    <PopoverTrigger asChild>
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1.5 rounded-full focus:outline-none"
+                        title={
+                          resolvedStreak.canRestore
+                            ? `Có thể khôi phục chuỗi ${resolvedStreak.restorableStreak} ngày (còn ${countdownFull})`
+                            : flameMeta.hint
+                        }
+                      >
+                        <Badge
+                          variant="secondary"
+                          className={`text-xs px-2.5 py-1 inline-flex items-center gap-1.5 font-medium cursor-pointer transition-colors ${flameMeta.badgeClass}`}
+                        >
+                          <Flame
+                            className={`w-3.5 h-3.5 shrink-0 ${flameMeta.flameClass}`}
+                            strokeWidth={1.85}
+                          />
+                          <span>{resolvedStreak.displayStreak} day streak</span>
+                          {resolvedStreak.flameState === "FROZEN" && (
+                            <Snowflake className="w-3.5 h-3.5 shrink-0 text-sky-500" />
+                          )}
+                          {resolvedStreak.flameState === "PROTECTED" && (
+                            <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                          )}
+                        </Badge>
+                        {resolvedStreak.canRestore && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/12 px-2 py-0.5 text-[11px] font-semibold text-rose-600 dark:text-rose-300 hover:bg-rose-500/20 transition-colors">
+                            <RotateCcw className="w-3 h-3 shrink-0" />
+                            <span>
+                              Khôi phục {resolvedStreak.restorableStreak}d · {countdownCompact}
+                            </span>
+                          </span>
+                        )}
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent align="end" className="w-80 p-4 space-y-3 rounded-2xl">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-2.5">
+                          <div className={`p-2 rounded-xl ${flameMeta.profileIconBoxClass}`}>
+                            <Flame className={`w-5 h-5 ${flameMeta.flameClass}`} />
+                          </div>
+                          <div>
+                            <p className="text-sm font-bold leading-tight">
+                              {resolvedStreak.displayStreak} ngày liên tiếp
+                            </p>
+                            <p className="text-xs text-muted-foreground mt-0.5">{flameMeta.label}</p>
+                          </div>
+                        </div>
+                        {resolvedStreak.flameState === "FROZEN" && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-600 dark:text-sky-400 bg-sky-500/10 border border-sky-500/25 rounded-full px-2 py-0.5">
+                            <Snowflake className="w-3 h-3" /> Đóng băng
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="text-xs text-muted-foreground leading-relaxed">{flameMeta.hint}</p>
+
+                      {resolvedStreak.canRestore && (
+                        <div className="rounded-xl border border-rose-500/30 bg-rose-500/8 p-3 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-rose-600 dark:text-rose-300 inline-flex items-center gap-1">
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              Khôi phục chuỗi {resolvedStreak.restorableStreak} ngày
+                            </span>
+                            <span className="text-[11px] font-mono font-semibold text-rose-600 dark:text-rose-300 bg-rose-500/12 px-1.5 py-0.5 rounded">
+                              Còn {countdownFull}
+                            </span>
+                          </div>
+                          <p className="text-xs text-foreground/85 leading-relaxed">
+                            {resolvedStreak.displayStreak > 0
+                              ? `Bạn đang ở chuỗi mới ${resolvedStreak.displayStreak} ngày, nhưng vẫn kịp nối lại chuỗi ${resolvedStreak.restorableStreak} ngày cũ thành ${resolvedStreak.projectedRestoredStreak} ngày liên tiếp trong hạn 48 giờ.`
+                              : `Chuỗi ${resolvedStreak.restorableStreak} ngày vừa gián đoạn. Dùng 1 Bình Khôi Phục ngay trong hạn 48 giờ để nâng chuỗi lên ${resolvedStreak.projectedRestoredStreak} ngày.`}
+                          </p>
+                          <Button
+                            size="sm"
+                            disabled={restoringStreak}
+                            onClick={handleHeaderRestore}
+                            className="w-full h-8 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white gap-1.5"
+                          >
+                            {restoringStreak ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : resolvedStreak.hasRestoreItem ? (
+                              <RotateCcw className="w-3.5 h-3.5" />
+                            ) : (
+                              <ShoppingBag className="w-3.5 h-3.5" />
+                            )}
+                            {resolvedStreak.hasRestoreItem
+                              ? `Khôi phục ngay (${resolvedStreak.projectedRestoredStreak} ngày)`
+                              : "Mua Bình Khôi Phục ở Store"}
+                          </Button>
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-between pt-1 border-t text-xs">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStreakPopoverOpen(false);
+                            setActiveTab("profile");
+                          }}
+                          className="text-muted-foreground hover:text-foreground font-medium"
+                        >
+                          Xem ở Hồ sơ
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStreakPopoverOpen(false);
+                            navigateToStreakRestoreStore(resolvedStreak.hasRestoreItem);
+                          }}
+                          className="text-primary hover:underline font-semibold"
+                        >
+                          Kho Boosters &rarr;
+                        </button>
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                );
+              })()}
             </div>
           </header>
 

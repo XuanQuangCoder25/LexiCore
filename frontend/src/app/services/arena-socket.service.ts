@@ -82,6 +82,7 @@ export interface GameOverPlayerStats {
   earnedCoins?: number;
   earnedExp?: number;
   usedExpBooster?: boolean;
+  usedCoinBooster?: boolean;
   usedRankBoost?: boolean;
   usedRankShield?: boolean;
 }

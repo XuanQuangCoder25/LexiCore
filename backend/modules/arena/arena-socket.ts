@@ -854,10 +854,12 @@ export async function finishMatch(
     const p1UsedRankBoost = matchType === 'RANK' && p1MatchResult === 'WIN' && p1Armed.has('RANK_BOOST');
     const p1UsedRankShield = matchType === 'RANK' && p1MatchResult === 'LOSS' && p1Armed.has('RANK_SHIELD');
     const p1UsedExpBooster = matchType !== 'FRIENDLY' && p1Armed.has('EXP_BOOSTER');
+    const p1UsedCoinBooster = matchType !== 'FRIENDLY' && p1Armed.has('COIN_BOOSTER');
 
     const p2UsedRankBoost = matchType === 'RANK' && p2MatchResult === 'WIN' && p2Armed.has('RANK_BOOST');
     const p2UsedRankShield = matchType === 'RANK' && p2MatchResult === 'LOSS' && p2Armed.has('RANK_SHIELD');
     const p2UsedExpBooster = matchType !== 'FRIENDLY' && p2Armed.has('EXP_BOOSTER');
+    const p2UsedCoinBooster = matchType !== 'FRIENDLY' && p2Armed.has('COIN_BOOSTER');
 
     const p1Progression = calculateRankProgression(
         p1Wallet.arena_rank,
@@ -876,11 +878,13 @@ export async function finishMatch(
 
     const p1ConsumedBoosters: string[] = [
         ...(p1UsedExpBooster ? ['EXP_BOOSTER'] : []),
+        ...(p1UsedCoinBooster ? ['COIN_BOOSTER'] : []),
         ...(p1UsedRankBoost ? ['RANK_BOOST'] : []),
         ...(p1UsedRankShield ? ['RANK_SHIELD'] : []),
     ];
     const p2ConsumedBoosters: string[] = [
         ...(p2UsedExpBooster ? ['EXP_BOOSTER'] : []),
+        ...(p2UsedCoinBooster ? ['COIN_BOOSTER'] : []),
         ...(p2UsedRankBoost ? ['RANK_BOOST'] : []),
         ...(p2UsedRankShield ? ['RANK_SHIELD'] : []),
     ];
@@ -994,13 +998,15 @@ export async function finishMatch(
     const p1BaseRewards = ARENA_MATCH_REWARDS[p1MatchResult];
     const p2BaseRewards = ARENA_MATCH_REWARDS[p2MatchResult];
 
-    // Trận Giao Hữu: Tuyệt đối 0 Coin, 0 EXP, không áp dụng nhân đôi; EXP_BOOSTER nhân đôi EXP khi không phải Friendly
+    // Trận Giao Hữu: Tuyệt đối 0 Coin, 0 EXP, không áp dụng nhân đôi; EXP_BOOSTER & COIN_BOOSTER nhân đôi khi không phải Friendly
     const isFriendly = matchType === 'FRIENDLY';
-    const p1Coins = isFriendly ? 0 : (p1WasDouble ? p1BaseRewards.coins * 2 : p1BaseRewards.coins);
+    const p1CoinsBase = isFriendly ? 0 : (p1WasDouble ? p1BaseRewards.coins * 2 : p1BaseRewards.coins);
+    const p1Coins = p1UsedCoinBooster ? p1CoinsBase * 2 : p1CoinsBase;
     const p1ExpBase = isFriendly ? 0 : (p1WasDouble ? p1BaseRewards.exp * 2 : p1BaseRewards.exp);
     const p1Exp = p1UsedExpBooster ? p1ExpBase * 2 : p1ExpBase;
 
-    const p2Coins = isFriendly ? 0 : (p2WasDouble ? p2BaseRewards.coins * 2 : p2BaseRewards.coins);
+    const p2CoinsBase = isFriendly ? 0 : (p2WasDouble ? p2BaseRewards.coins * 2 : p2BaseRewards.coins);
+    const p2Coins = p2UsedCoinBooster ? p2CoinsBase * 2 : p2CoinsBase;
     const p2ExpBase = isFriendly ? 0 : (p2WasDouble ? p2BaseRewards.exp * 2 : p2BaseRewards.exp);
     const p2Exp = p2UsedExpBooster ? p2ExpBase * 2 : p2ExpBase;
 
@@ -1067,7 +1073,7 @@ export async function finishMatch(
         earnedCoins: number,
         earnedExp: number,
         includePromotion: boolean,
-        boosters?: { usedExpBooster: boolean; usedRankBoost: boolean; usedRankShield: boolean }
+        boosters?: { usedExpBooster: boolean; usedCoinBooster: boolean; usedRankBoost: boolean; usedRankShield: boolean }
     ) => ({
         id: userId,
         correct,
@@ -1112,7 +1118,7 @@ export async function finishMatch(
             p1Coins,
             p1Exp,
             true,
-            { usedExpBooster: p1UsedExpBooster, usedRankBoost: p1UsedRankBoost, usedRankShield: p1UsedRankShield }
+            { usedExpBooster: p1UsedExpBooster, usedCoinBooster: p1UsedCoinBooster, usedRankBoost: p1UsedRankBoost, usedRankShield: p1UsedRankShield }
         ),
         opponentStats: buildGameOverStats(
             player2Id,
@@ -1125,7 +1131,7 @@ export async function finishMatch(
             p2Coins,
             p2Exp,
             false,
-            { usedExpBooster: p2UsedExpBooster, usedRankBoost: p2UsedRankBoost, usedRankShield: p2UsedRankShield }
+            { usedExpBooster: p2UsedExpBooster, usedCoinBooster: p2UsedCoinBooster, usedRankBoost: p2UsedRankBoost, usedRankShield: p2UsedRankShield }
         ),
         words: clientWords.map((w) => ({
             orderIndex: w.orderIndex,
@@ -1165,7 +1171,7 @@ export async function finishMatch(
             p2Coins,
             p2Exp,
             true,
-            { usedExpBooster: p2UsedExpBooster, usedRankBoost: p2UsedRankBoost, usedRankShield: p2UsedRankShield }
+            { usedExpBooster: p2UsedExpBooster, usedCoinBooster: p2UsedCoinBooster, usedRankBoost: p2UsedRankBoost, usedRankShield: p2UsedRankShield }
         ),
         opponentStats: buildGameOverStats(
             player1Id,
@@ -1178,7 +1184,7 @@ export async function finishMatch(
             p1Coins,
             p1Exp,
             false,
-            { usedExpBooster: p1UsedExpBooster, usedRankBoost: p1UsedRankBoost, usedRankShield: p1UsedRankShield }
+            { usedExpBooster: p1UsedExpBooster, usedCoinBooster: p1UsedCoinBooster, usedRankBoost: p1UsedRankBoost, usedRankShield: p1UsedRankShield }
         ),
         words: clientWords.map((w) => ({
             orderIndex: w.orderIndex,

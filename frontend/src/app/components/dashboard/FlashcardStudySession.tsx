@@ -5,6 +5,7 @@ import { Button } from "../ui/button";
 import { toast } from "sonner";
 import { srsService, previewSM2Intervals } from "../../services/srs-service";
 import { creatorService } from "../../services/creator-service";
+import { emitStreakUpdate } from "../../utils/streakHelper";
 import { 
   ArrowLeft, 
   RotateCcw, 
@@ -187,8 +188,9 @@ export function FlashcardStudySession({ deckId, deckTitle, onBack }: FlashcardSt
         newStatus = res.data.status || newStatus;
       }
 
-      // Phát sự kiện để Dashboard tự động refetch real-time
+      // Phát sự kiện để Dashboard & Header Streak tự động cập nhật real-time
       window.dispatchEvent(new CustomEvent("srs:review-updated"));
+      emitStreakUpdate(res?.streakInfo);
     } catch (error) {
       console.warn("Lỗi khi đồng bộ kết quả ôn tập:", error);
     }

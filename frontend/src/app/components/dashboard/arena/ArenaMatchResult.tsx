@@ -441,6 +441,7 @@ export const ArenaMatchResult: React.FC<ArenaMatchResultProps> = ({
   // Nhận diện trạng thái x2 thưởng từ gói cước và Booster vật phẩm
   const isDouble = Boolean(gameOverData.wasDoubleReward || myStats.wasDoubleReward);
   const usedExpBooster = Boolean(myStats.usedExpBooster);
+  const usedCoinBooster = Boolean(myStats.usedCoinBooster);
   const usedRankBoost = Boolean(myStats.usedRankBoost);
   const usedRankShield = Boolean(myStats.usedRankShield);
   const earnedCoins =
@@ -1136,12 +1137,18 @@ export const ArenaMatchResult: React.FC<ArenaMatchResultProps> = ({
 
             {/* Chú thích trạng thái phần thưởng & Booster đã dùng */}
             <div className="pt-1 space-y-2">
-              {(usedExpBooster || usedRankBoost || usedRankShield) && (
+              {(usedExpBooster || usedCoinBooster || usedRankBoost || usedRankShield) && (
                 <div className="flex flex-wrap items-center justify-center gap-1.5">
                   {usedExpBooster && (
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-indigo-500/35 bg-indigo-500/12 text-indigo-600 dark:text-indigo-400 text-[10px] font-bold">
                       <Zap className="w-3 h-3" />
                       Bình x2 EXP
+                    </span>
+                  )}
+                  {usedCoinBooster && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-emerald-500/35 bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold">
+                      <CircleDollarSign className="w-3 h-3" />
+                      Bình x2 Coin
                     </span>
                   )}
                   {usedRankBoost && (

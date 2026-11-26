@@ -6,6 +6,7 @@ import { Badge } from "../ui/badge";
 import { ArrowLeft, PlayCircle, FileText, CheckCircle, Circle, Mic, BookOpen, Sparkles, Lock, ListChecks, RotateCw, HelpCircle, CheckCircle2, Languages, AlertCircle } from "lucide-react";
 import { studentCourseService } from "../../services/student-course-service";
 import { toast } from "sonner";
+import { emitStreakUpdate } from "../../utils/streakHelper";
 import { ScrollArea } from "../ui/scroll-area";
 import { ExamTakingView } from "./ExamView";
 import { FlashcardStudySession } from "./FlashcardStudySession";
@@ -495,6 +496,7 @@ export const LearningWorkspace = ({ courseId, onBack }: { courseId: string; onBa
       const res = await studentCourseService.completeLesson(courseId, activeLesson._id, totalSpentSec);
       if (res.status === 'success') {
         toast.success(res.message);
+        emitStreakUpdate(res?.data?.streakInfo);
         const fresh = await fetchCourseData(); // Reload progress
         if (!fresh) return;
 

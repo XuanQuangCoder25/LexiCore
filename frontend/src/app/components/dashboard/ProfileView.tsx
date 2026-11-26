@@ -9,9 +9,18 @@ import { Badge } from "../ui/badge";
 import {
   Loader2, Mail, Calendar, User, XCircle, Clock, Upload, GraduationCap, Flame,
   CircleDollarSign, Gem, Trophy, Info, Crown, Medal, Copy, Check, ShieldCheck,
-  BarChart2, ArrowRight, Lock, Swords, Star, Zap, Award
+  BarChart2, ArrowRight, Lock, Swords, Star, Zap, Award, RotateCcw, Snowflake, ShoppingBag
 } from "lucide-react";
+import { toast } from "sonner";
 import { getNameGradientClass, getVipAvatarFrameClass } from "../../utils/vipStyling";
+import {
+  createDefaultStreakInfo,
+  formatRestoreCountdown,
+  getStreakVisualMeta,
+  navigateToStreakRestoreStore,
+  restoreStreakUsingItem,
+  type StreakStatusInfo,
+} from "../../utils/streakHelper";
 import { arenaService, type UserArenaProfile, type RankTierDetail } from "../../services/arena-service";
 import {
   AnimatedProgressBar,
@@ -103,6 +112,8 @@ export function ProfileView() {
   const [rankTiers, setRankTiers] = useState<RankTierDetail[]>([]);
   const [achievements, setAchievements] = useState<AchievementItem[]>([]);
   const [activeTab, setActiveTab] = useState<ProfileTab>("overview");
+  const [restoringStreak, setRestoringStreak] = useState(false);
+  const [streakNowMs, setStreakNowMs] = useState<number>(() => Date.now());
 
   // Form state
   const [reason, setReason] = useState("");
@@ -174,6 +185,32 @@ export function ProfileView() {
   useEffect(() => {
     fetchData();
   }, []);
+
+  useEffect(() => {
+    const handleWalletSync = (e: any) => {
+      if (e.detail?.streakInfo) {
+        setUserData((prev: any) =>
+          prev
+            ? {
+                ...prev,
+                current_streak: e.detail.streakInfo.displayStreak,
+                streak_info: e.detail.streakInfo,
+              }
+            : prev
+        );
+      }
+    };
+    window.addEventListener("wallet-balance-change", handleWalletSync);
+    return () => window.removeEventListener("wallet-balance-change", handleWalletSync);
+  }, []);
+
+  useEffect(() => {
+    const canRestore = Boolean(userData?.streak_info?.canRestore);
+    if (!canRestore) return;
+    setStreakNowMs(Date.now());
+    const timer = window.setInterval(() => setStreakNowMs(Date.now()), 60000);
+    return () => window.clearInterval(timer);
+  }, [userData?.streak_info?.canRestore]);
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -271,6 +308,36 @@ export function ProfileView() {
     : 0;
 
   const hasProAnalytics = userData?.tier === "PRO" || userData?.tier === "ELITE";
+  const resolvedStreak: StreakStatusInfo =
+    userData?.streak_info ??
+    createDefaultStreakInfo(Number(userData?.current_streak || 0), userData?.tier === "ELITE");
+  const streakMeta = getStreakVisualMeta(resolvedStreak.flameState, resolvedStreak.displayStreak);
+  const restoreCountdownCompact = resolvedStreak.canRestore
+    ? formatRestoreCountdown(resolvedStreak.restoreExpiresAt, streakNowMs, true)
+    : "";
+  const restoreCountdownFull = resolvedStreak.canRestore
+    ? formatRestoreCountdown(resolvedStreak.restoreExpiresAt, streakNowMs, false)
+    : "";
+
+  const handleProfileRestoreStreak = async () => {
+    if (!resolvedStreak.canRestore) return;
+    if (resolvedStreak.hasRestoreItem && resolvedStreak.restoreItemId) {
+      setRestoringStreak(true);
+      try {
+        const result = await restoreStreakUsingItem(resolvedStreak.restoreItemId);
+        if (result.ok) {
+          toast.success(result.message);
+          await fetchData();
+        } else {
+          toast.error(result.message);
+        }
+      } finally {
+        setRestoringStreak(false);
+      }
+    } else {
+      navigateToStreakRestoreStore(false);
+    }
+  };
 
   return (
     <div className="max-w-5xl mx-auto space-y-6 pb-12">
@@ -488,23 +555,42 @@ export function ProfileView() {
 
                   <div className="flex flex-col p-4 rounded-2xl border bg-card hover:shadow-md transition-shadow">
                     <div className="flex items-center gap-2 mb-2">
-                      <div className="p-2 rounded-xl bg-orange-500/10 text-orange-500">
-                        <Flame className="w-5 h-5" />
+                      <div className={`p-2 rounded-xl ${streakMeta.profileIconBoxClass}`}>
+                        <Flame className={`w-5 h-5 ${streakMeta.flameClass}`} />
                       </div>
                       <span className="text-sm font-semibold text-muted-foreground">Chuỗi học</span>
+                      {resolvedStreak.flameState === "FROZEN" && (
+                        <Snowflake className="w-3.5 h-3.5 text-sky-500 ml-auto shrink-0" />
+                      )}
                     </div>
                     <div className="mt-auto">
                       <div className="text-2xl font-bold">
-                        <CountUpNumber value={Number(userData?.current_streak || 0)} />{" "}
+                        <CountUpNumber value={resolvedStreak.displayStreak} />{" "}
                         <span className="text-base font-medium text-muted-foreground">ngày</span>
                       </div>
-                      {userData?.tier === "ELITE" ? (
+                      {resolvedStreak.canRestore ? (
+                        <button
+                          type="button"
+                          onClick={handleProfileRestoreStreak}
+                          className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline text-left"
+                        >
+                          <RotateCcw className="w-3 h-3 shrink-0" />
+                          <span>
+                            Khôi phục {resolvedStreak.restorableStreak}d &middot; {restoreCountdownCompact}
+                          </span>
+                        </button>
+                      ) : resolvedStreak.flameState === "PROTECTED" ? (
                         <div className="text-xs font-medium text-amber-600 dark:text-amber-400 flex items-center gap-1 mt-0.5">
                           <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                           <span>Bảo vệ tự động (ELITE)</span>
                         </div>
+                      ) : resolvedStreak.flameState === "FROZEN" ? (
+                        <div className="text-xs font-medium text-sky-600 dark:text-sky-400 flex items-center gap-1 mt-0.5">
+                          <Snowflake className="w-3.5 h-3.5 shrink-0" />
+                          <span>Đang đóng băng chuỗi</span>
+                        </div>
                       ) : (
-                        <div className="text-xs text-muted-foreground">Giữ lửa đều đặn nhé!</div>
+                        <div className="text-xs text-muted-foreground">{streakMeta.label}</div>
                       )}
                     </div>
                   </div>
@@ -539,6 +625,52 @@ export function ProfileView() {
                     </div>
                   </div>
                 </div>
+
+                {/* Banner khôi phục chuỗi trong hạn 48 giờ */}
+                {resolvedStreak.canRestore && (
+                  <div className="p-4 rounded-2xl border border-rose-500/35 bg-rose-500/8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-start gap-3">
+                      <div className="p-2.5 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 shrink-0">
+                        <RotateCcw className="w-5 h-5" />
+                      </div>
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-sm font-bold text-rose-700 dark:text-rose-300">
+                            Có thể khôi phục chuỗi {resolvedStreak.restorableStreak} ngày
+                          </h3>
+                          <Badge
+                            variant="outline"
+                            className="text-[11px] font-mono border-rose-500/35 text-rose-600 dark:text-rose-300 bg-rose-500/10"
+                          >
+                            Còn {restoreCountdownFull}
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground leading-relaxed">
+                          {resolvedStreak.displayStreak > 0
+                            ? `Bạn hiện đang ở chuỗi mới ${resolvedStreak.displayStreak} ngày, nhưng vẫn còn trong cửa sổ 48 giờ để dùng Bình Khôi Phục nối lại thành ${resolvedStreak.projectedRestoredStreak} ngày liên tiếp.`
+                            : `Chuỗi ${resolvedStreak.restorableStreak} ngày của bạn vừa bị gián đoạn. Hãy dùng 1 Bình Khôi Phục trong vòng 48 giờ để nâng chuỗi lên ${resolvedStreak.projectedRestoredStreak} ngày.`}
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      size="sm"
+                      disabled={restoringStreak}
+                      onClick={handleProfileRestoreStreak}
+                      className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold shrink-0 gap-1.5"
+                    >
+                      {restoringStreak ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : resolvedStreak.hasRestoreItem ? (
+                        <RotateCcw className="w-4 h-4" />
+                      ) : (
+                        <ShoppingBag className="w-4 h-4" />
+                      )}
+                      {resolvedStreak.hasRestoreItem
+                        ? `Khôi phục ngay (${resolvedStreak.projectedRestoredStreak} ngày)`
+                        : "Mua Bình Khôi Phục"}
+                    </Button>
+                  </div>
+                )}
 
                 {/* Arena 3D Rank Showcase Card */}
                 <div className="p-4 sm:p-5 rounded-2xl border bg-muted/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import httpClient from '../../../services/httpClient';
 import { srsService, ForecastDayItem, ReviewedCardItem } from '../../../services/srs-service';
+import type { StreakStatusInfo } from '../../../utils/streakHelper';
 
 const API_BASE = `${(import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')}/api/v1/dashboard`;
 
@@ -14,6 +15,7 @@ export interface DashboardStats {
   wordsLearned: number;
   level: string;
   streak: number;
+  streakInfo?: StreakStatusInfo;
   dueCardsToday?: number;
   examsCompleted?: number;
 }

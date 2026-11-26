@@ -1,7 +1,7 @@
 import OpenAI from 'openai';
 import redis from '../../config/redis';
 import { AppError } from '../../errors/AppError';
-import { updateStreak } from '../../utils/streak';
+import { StreakStatusInfo, updateStreak } from '../../utils/streak';
 import { updateAchievementProgress, updateGoalProgress } from '../gamification/gamification-repository';
 import { callGeminiWithRetry } from '../../utils/gemini';
 import { getTierLimit, getUserTier, getVNDateKey, Tier } from '../../utils/tierLimits';
@@ -675,10 +675,11 @@ export const analyzeAudio = async (
     const accuracy = Math.round((correctCount / tokens.length) * 100);
 
     let updatedQuota: PronunciationQuotaInfo | undefined;
+    let streakInfo: StreakStatusInfo | null = null;
     if (userId) {
         await incrementPronunciationUsage(userId);
         await saveUserHistory(userId, segment.video_id, segmentId, accuracy);
-        await updateStreak(userId);
+        streakInfo = await updateStreak(userId);
         // Tính thời lượng câu (giây) từ segment để cộng dồn tiến trình
         const durationSeconds = segment.end_time && segment.start_time
             ? (segment.end_time - segment.start_time)
@@ -695,6 +696,7 @@ export const analyzeAudio = async (
         accuracy,
         feedback: tokens,
         quota: updatedQuota,
+        streakInfo,
     };
 };
 

@@ -456,9 +456,10 @@ export const completeLesson = async (req: Request, res: Response): Promise<void>
         user.weeklyActivityScore += 10; // Tăng exp cho user (điểm tích cực)
         await user.save();
 
+        let streakInfo: any = null;
         if (userId) {
             try {
-                await updateStreak(userId);
+                streakInfo = await updateStreak(userId);
                 await updateAchievementProgress(userId, 'lessons_completed', 1);
                 await updateGoalProgress(userId, 'lessons_completed', 1);
             } catch {
@@ -469,7 +470,7 @@ export const completeLesson = async (req: Request, res: Response): Promise<void>
         res.status(200).json({ 
             status: 'success', 
             message: 'Chúc mừng bạn đã hoàn thành bài học!',
-            data: { progressPercentage: progress, timeSpentSeconds: spentSeconds }
+            data: { progressPercentage: progress, timeSpentSeconds: spentSeconds, streakInfo }
         });
     } catch (error: any) {
         res.status(500).json({ status: 'error', message: error.message });

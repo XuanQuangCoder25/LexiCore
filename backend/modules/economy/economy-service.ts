@@ -86,6 +86,12 @@ export const useOrToggleItem = async (userId: string, itemId: string) => {
         if (error.message === 'NO_LOST_STREAK') {
             throw new AppError('Bạn chưa bị mất chuỗi ngày học nào để khôi phục.', 400);
         }
+        if (error.message === 'RESTORE_WINDOW_EXPIRED') {
+            throw new AppError('Đã quá thời hạn 48 giờ để khôi phục chuỗi ngày học trước đó.', 400);
+        }
+        if (error.message === 'STREAK_STILL_PROTECTED') {
+            throw new AppError('Chuỗi học của bạn đang được Đóng băng chuỗi hoặc gói ELITE bảo vệ, chưa bị mất!', 400);
+        }
         if (error.message === 'NOT_USABLE') {
             throw new AppError('Vật phẩm này không hỗ trợ kích hoạt.', 400);
         }

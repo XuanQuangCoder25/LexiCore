@@ -28,6 +28,11 @@ import {
 } from "lucide-react";
 import { optimizeImageUrl } from "../../services/arena-service";
 import { StoreShimmerGrid } from "./store/StoreEffects";
+import {
+  emitStreakUpdate,
+  formatRestoreCountdown,
+  type StreakStatusInfo,
+} from "../../utils/streakHelper";
 
 interface StoreItem {
   id: string;
@@ -78,7 +83,13 @@ const CATEGORIES: CategoryItem[] = [
 ];
 
 const PERMANENT_ITEM_TYPES = new Set(["AVATAR", "COVER_PHOTO", "THEME"]);
-const TOGGLEABLE_BOOSTER_TYPES = new Set(["STREAK_FREEZE", "EXP_BOOSTER", "RANK_BOOST", "RANK_SHIELD"]);
+const TOGGLEABLE_BOOSTER_TYPES = new Set([
+  "STREAK_FREEZE",
+  "EXP_BOOSTER",
+  "COIN_BOOSTER",
+  "RANK_BOOST",
+  "RANK_SHIELD",
+]);
 
 // Map type từ DB sang icon, category lọc và nhãn hiển thị bên dưới ảnh
 const typeConfig: Record<
@@ -115,7 +126,7 @@ const typeConfig: Record<
     category: "boosters",
     label: "Khôi phục chuỗi",
     badgeClass: "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25",
-    hint: "Dùng để khôi phục chuỗi vừa đứt (lên chuỗi cũ + 1).",
+    hint: "Dùng trong 48 giờ sau khi đứt chuỗi để nối lại chuỗi cũ (+ chuỗi hiện tại).",
   },
   EXP_BOOSTER: {
     icon: Zap,
@@ -123,6 +134,13 @@ const typeConfig: Record<
     label: "Booster EXP",
     badgeClass: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25",
     hint: "Áp dụng nhân đôi EXP cho 1 trận Arena kế tiếp.",
+  },
+  COIN_BOOSTER: {
+    icon: CircleDollarSign,
+    category: "boosters",
+    label: "Booster Coin",
+    badgeClass: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25",
+    hint: "Áp dụng nhân đôi LexiCoin cho 1 trận Arena kế tiếp.",
   },
   RANK_BOOST: {
     icon: TrendingUp,
@@ -199,7 +217,17 @@ function CategoryUnderlineTabs({
   );
 }
 
-export function StoreView() {
+export interface StoreViewProps {
+  initialMainTab?: "store" | "inventory";
+  initialCategory?: string;
+  navNonce?: number;
+}
+
+export function StoreView({
+  initialMainTab,
+  initialCategory,
+  navNonce = 0,
+}: StoreViewProps = {}) {
   const [balance, setBalance] = useState<number>(0);
   const [diamondBalance, setDiamondBalance] = useState<number>(0);
   const [userLevel, setUserLevel] = useState<number>(1);
@@ -207,16 +235,29 @@ export function StoreView() {
   const [equippedCover, setEquippedCover] = useState<string | null>(null);
   const [storeItems, setStoreItems] = useState<StoreItem[]>([]);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [streakInfo, setStreakInfo] = useState<StreakStatusInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [buying, setBuying] = useState(false);
   const [usingItemId, setUsingItemId] = useState<string | null>(null);
   const [confirmItem, setConfirmItem] = useState<StoreItem | null>(null);
   const [mysteryReward, setMysteryReward] = useState<MysteryReward | null>(null);
   const [purchaseSuccess, setPurchaseSuccess] = useState<string | null>(null);
-  const [activeMainTab, setActiveMainTab] = useState<"store" | "inventory">("store");
-  const [activeCategory, setActiveCategory] = useState("all");
-  const [activeInventoryCategory, setActiveInventoryCategory] = useState("all");
+  const [activeMainTab, setActiveMainTab] = useState<"store" | "inventory">(initialMainTab || "store");
+  const [activeCategory, setActiveCategory] = useState(initialCategory || "all");
+  const [activeInventoryCategory, setActiveInventoryCategory] = useState(initialCategory || "all");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (navNonce <= 0) return;
+    if (initialMainTab) setActiveMainTab(initialMainTab);
+    if (initialCategory) {
+      if (initialMainTab === "inventory") {
+        setActiveInventoryCategory(initialCategory);
+      } else {
+        setActiveCategory(initialCategory);
+      }
+    }
+  }, [navNonce, initialMainTab, initialCategory]);
 
   // Lấy danh sách cửa hàng + số dư ví + túi đồ
   const fetchAll = useCallback(async (showLoader = true) => {
@@ -232,6 +273,7 @@ export function StoreView() {
       const inv = await inventoryRes.json();
       const nextCoin = Number(me?.coin_balance ?? 0);
       const nextDiamond = Number(me?.diamond_balance ?? 0);
+      const nextStreakInfo: StreakStatusInfo | null = me?.streak_info ?? null;
 
       setStoreItems(Array.isArray(items) ? items : []);
       setBalance(nextCoin);
@@ -240,8 +282,9 @@ export function StoreView() {
       setEquippedAvatar(me?.avatar_url ?? null);
       setEquippedCover(me?.cover_url ?? null);
       setInventory(Array.isArray(inv) ? inv : []);
+      setStreakInfo(nextStreakInfo);
 
-      return { coinBalance: nextCoin, diamondBalance: nextDiamond };
+      return { coinBalance: nextCoin, diamondBalance: nextDiamond, streakInfo: nextStreakInfo };
     } catch {
       setErrorMsg("Không thể tải dữ liệu. Vui lòng thử lại.");
       return null;
@@ -299,9 +342,12 @@ export function StoreView() {
         if (refreshed) {
           window.dispatchEvent(
             new CustomEvent("wallet-balance-change", {
-              detail: isDiamond
-                ? { diamondBalance: refreshed.diamondBalance }
-                : { coinBalance: refreshed.coinBalance },
+              detail: {
+                ...(isDiamond
+                  ? { diamondBalance: refreshed.diamondBalance }
+                  : { coinBalance: refreshed.coinBalance }),
+                ...(refreshed.streakInfo ? { streakInfo: refreshed.streakInfo, streak: refreshed.streakInfo.displayStreak } : {}),
+              },
             })
           );
         }
@@ -347,13 +393,16 @@ export function StoreView() {
         setPurchaseSuccess(data.message || "Cập nhật vật phẩm thành công!");
         if (data.action === "restored") {
           firePurchaseConfetti(true);
-          if (typeof data.restoredStreak === "number") {
-            window.dispatchEvent(
-              new CustomEvent("wallet-balance-change", {
-                detail: { streak: data.restoredStreak },
-              })
-            );
-          }
+        }
+        if (data.streakInfo) {
+          setStreakInfo(data.streakInfo);
+          emitStreakUpdate(data.streakInfo);
+        } else if (typeof data.restoredStreak === "number") {
+          window.dispatchEvent(
+            new CustomEvent("wallet-balance-change", {
+              detail: { streak: data.restoredStreak },
+            })
+          );
         }
         await fetchAll(false);
         setTimeout(() => setPurchaseSuccess(null), 4000);
@@ -705,8 +754,13 @@ export function StoreView() {
                             {isStreakRestore && (
                               <Button
                                 size="sm"
-                                disabled={isBusy}
+                                disabled={isBusy || !streakInfo?.canRestore}
                                 onClick={() => handleUseOrToggleItem(item)}
+                                title={
+                                  streakInfo?.canRestore
+                                    ? `Khôi phục thành ${streakInfo.projectedRestoredStreak} ngày`
+                                    : "Chưa có chuỗi bị đứt trong hạn 48 giờ"
+                                }
                                 className="h-8 rounded-full px-3.5 text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white gap-1.5"
                               >
                                 {isBusy ? (
@@ -719,8 +773,22 @@ export function StoreView() {
                             )}
                           </div>
                         </div>
-                        {meta.hint && (
-                          <p className="text-[11px] text-muted-foreground border-t pt-2">{meta.hint}</p>
+                        {isStreakRestore ? (
+                          streakInfo?.canRestore ? (
+                            <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400 border-t pt-2">
+                              Đang trong hạn 48h: Có thể khôi phục chuỗi {streakInfo.restorableStreak} ngày thành{" "}
+                              <span className="font-bold">{streakInfo.projectedRestoredStreak} ngày</span> (còn{" "}
+                              {formatRestoreCountdown(streakInfo.restoreExpiresAt)}).
+                            </p>
+                          ) : (
+                            <p className="text-[11px] text-muted-foreground border-t pt-2">
+                              {meta.hint} Hiện chưa có chuỗi bị đứt cần khôi phục.
+                            </p>
+                          )
+                        ) : (
+                          meta.hint && (
+                            <p className="text-[11px] text-muted-foreground border-t pt-2">{meta.hint}</p>
+                          )
                         )}
                       </CardContent>
                     </Card>

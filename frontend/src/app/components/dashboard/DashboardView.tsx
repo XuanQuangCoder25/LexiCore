@@ -92,7 +92,7 @@ export function DashboardView({ onNavigateTab, userName }: DashboardViewProps) {
   if (isCompletelyNewUser) {
     return (
       <div className="space-y-6 pb-10">
-        <DashboardHeader userName={resolvedUserName} streak={data.stats.streak} />
+        <DashboardHeader userName={resolvedUserName} streak={data.stats.streak} streakInfo={data.stats.streakInfo} />
         <QuickStats stats={data.stats} />
         <div className="flex flex-col items-center justify-center py-16 text-center space-y-5 max-w-md mx-auto px-4 border border-dashed border-zinc-200 rounded-3xl bg-white">
           <div className="bg-zinc-100 p-5 rounded-2xl flex items-center justify-center border border-zinc-200/80">
@@ -126,7 +126,7 @@ export function DashboardView({ onNavigateTab, userName }: DashboardViewProps) {
 
   return (
     <div className="space-y-6 pb-10">
-      <DashboardHeader userName={resolvedUserName} streak={data.stats.streak} />
+      <DashboardHeader userName={resolvedUserName} streak={data.stats.streak} streakInfo={data.stats.streakInfo} />
 
       <QuickStats stats={data.stats} />
 

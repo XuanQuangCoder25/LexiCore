@@ -209,9 +209,10 @@ export const submitReview = async (req: Request, res: Response) => {
 
     await card.save();
 
+    let streakInfo: any = null;
     if (userId) {
       try {
-        await updateStreak(userId);
+        streakInfo = await updateStreak(userId);
         await updateAchievementProgress(userId, 'vocab_studied', 1);
         await updateGoalProgress(userId, 'vocab_studied', 1);
       } catch {
@@ -222,6 +223,7 @@ export const submitReview = async (req: Request, res: Response) => {
     res.json({
       success: true,
       data: card,
+      streakInfo,
       delta: {
         previousEaseFactor,
         newEaseFactor: card.easeFactor,

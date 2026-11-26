@@ -197,7 +197,7 @@ export async function getPlayersWallets(
     return map;
 }
 
-export type ArenaBoosterType = 'EXP_BOOSTER' | 'RANK_BOOST' | 'RANK_SHIELD';
+export type ArenaBoosterType = 'EXP_BOOSTER' | 'COIN_BOOSTER' | 'RANK_BOOST' | 'RANK_SHIELD';
 
 export async function getPlayersArmedArenaBoosters(
     player1Id: string,
@@ -216,7 +216,7 @@ export async function getPlayersArmedArenaBoosters(
              WHERE ui.user_id IN (?, ?)
                AND ui.is_active = TRUE
                AND ui.quantity > 0
-               AND i.type IN ('EXP_BOOSTER', 'RANK_BOOST', 'RANK_SHIELD')`,
+               AND i.type IN ('EXP_BOOSTER', 'COIN_BOOSTER', 'RANK_BOOST', 'RANK_SHIELD')`,
             [player1Id, player2Id]
         );
         for (const r of rows as any[]) {

@@ -11,7 +11,7 @@ import '../../database/models/Achievement';
 import { findUserById } from '../auth/auth-repository';
 import { pool } from '../../config/mysql';
 import { getDailyGoals } from '../gamification/gamification-repository';
-import { updateStreak } from '../../utils/streak';
+import { getStreakStatus, updateStreak } from '../../utils/streak';
 
 /**
  * Quy đổi cấp độ (level số nguyên từ MySQL wallets) sang nhãn CEFR hiển thị trên Dashboard.
@@ -170,23 +170,27 @@ export const getStats = async (req: Request, res: Response) => {
       srsWordsLearned + lessonWordsLearned
     );
 
-    // 6. Tính Streak & Level thực tế từ MySQL Wallets
-    let currentStreak = Math.max(
-      Number(mysqlUser?.current_streak || 0),
-      Number(mongoUser?.streak || 0)
-    );
+    // 6. Tính Streak & trạng thái ngọn lửa thực tế từ MySQL Wallets
+    let streakInfo = await getStreakStatus(userId);
 
-    // Nếu user đã có hoạt động học tập thực tế nhưng streak vẫn bằng 0, tự động kích hoạt updateStreak
+    // Backfill chỉ dành cho user cũ có dữ liệu Mongo trước khi MySQL từng ghi nhận last_study_date
     const hasRealActivity = lessonsCompleted > 0 || srsWordsLearned > 0 || examResults.length > 0 || shadowingCount > 0;
-    if (hasRealActivity && currentStreak === 0) {
-      try {
-        await updateStreak(userId);
-        currentStreak = 1;
-      } catch {
-        currentStreak = 1;
+    if (hasRealActivity && streakInfo.rawStreak === 0 && streakInfo.flameState === 'UNLIT' && !streakInfo.canRestore) {
+      const [wDateRows] = await pool.execute(
+        `SELECT last_study_date FROM wallets WHERE user_id = ? LIMIT 1`,
+        [userId]
+      );
+      if (!(wDateRows as any[])[0]?.last_study_date) {
+        try {
+          const updated = await updateStreak(userId);
+          if (updated) streakInfo = updated;
+        } catch {
+          // Bỏ qua nếu backfill gặp lỗi tạm thời
+        }
       }
     }
 
+    const currentStreak = streakInfo.displayStreak;
     const walletLevel = Number(mysqlUser?.level || 1);
     const levelLabel = formatUserLevelLabel(walletLevel, mongoUser?.level);
 
@@ -200,6 +204,7 @@ export const getStats = async (req: Request, res: Response) => {
       level: levelLabel,
       wordsLearned,
       streak: currentStreak,
+      streakInfo,
       dueCardsToday,
       examsCompleted: examResults.filter((e) => e.status === 'Completed').length
     });
