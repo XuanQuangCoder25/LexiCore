@@ -1,26 +1,88 @@
 import { pool } from '../../config/mysql';
+import redis from '../../config/redis';
 import { v4 as uuidv4 } from 'uuid';
-import { updateAchievementProgress, updateGoalProgress } from '../gamification/gamification-repository';
+import {
+    updateAchievementProgress,
+    setAchievementProgress,
+    updateGoalProgress,
+} from '../gamification/gamification-repository';
+import { getVNDateKey, getVNDateString, isVNWeekend } from '../../utils/tierLimits';
 
+const PERMANENT_ITEM_TYPES = new Set(['AVATAR', 'COVER_PHOTO', 'THEME']);
+const TOGGLEABLE_BOOSTER_TYPES = new Set(['STREAK_FREEZE', 'EXP_BOOSTER', 'RANK_BOOST', 'RANK_SHIELD']);
+const MYSTERY_REWARD_POOL_TYPES = [
+    'EXP_BOOSTER',
+    'RANK_BOOST',
+    'RANK_SHIELD',
+    'STREAK_FREEZE',
+    'STREAK_RESTORE',
+] as const;
+const RARE_REWARD_TYPES = new Set(['STREAK_FREEZE', 'STREAK_RESTORE']);
 
+const MYSTERY_BOX_DAILY_TTL_SEC = 90000;
 
+function getMysteryBoxRedisKey(userId: string): string {
+    return `store:mystery_box:daily:${userId}:${getVNDateKey()}`;
+}
+
+function parseIsoDateToUtcMs(dateStr: string): number {
+    const [year, month, day] = dateStr.split('-').map(Number);
+    return Date.UTC(year || 1970, (month || 1) - 1, day || 1);
+}
+
+async function hasOpenedMysteryBoxToday(userId: string): Promise<boolean> {
+    try {
+        const cached = await redis.get(getMysteryBoxRedisKey(userId));
+        if (cached) return true;
+    } catch {
+        // Fallback xuống MySQL nếu Redis tạm thời gián đoạn
+    }
+
+    const todayStr = getVNDateString();
+    const [rows] = await pool.execute(
+        `SELECT 1 FROM billing_transactions
+         WHERE user_id = ?
+           AND transaction_type = 'BUY_ITEM'
+           AND JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.item_type')) = 'MYSTERY_BOX'
+           AND DATE(CONVERT_TZ(created_at, '+00:00', '+07:00')) = ?
+         LIMIT 1`,
+        [userId, todayStr]
+    );
+    return (rows as any[]).length > 0;
+}
 
 export const getActiveItems = async (userId: string) => {
-    const [rows] = await pool.execute(
-        `SELECT i.id, i.name, i.type, i.price, i.price_type, i.description, i.image_url, i.required_level, i.collection_id,
-                CASE WHEN ui.item_id IS NOT NULL THEN TRUE ELSE FALSE END AS is_owned
-         FROM items i
-         LEFT JOIN user_items ui ON i.id = ui.item_id AND ui.user_id = ?
-         WHERE i.is_active = TRUE 
-         ORDER BY is_owned ASC, i.price ASC`,
-        [userId]
-    );
-    return rows as any[];
+    const [rows, openedMysteryToday] = await Promise.all([
+        pool.execute(
+            `SELECT i.id, i.name, i.type, i.price, i.price_type, i.description, i.image_url, i.required_level, i.collection_id,
+                    CASE WHEN ui.item_id IS NOT NULL THEN TRUE ELSE FALSE END AS is_owned,
+                    COALESCE(ui.quantity, 0) AS owned_quantity,
+                    COALESCE(ui.is_active, FALSE) AS is_item_active
+             FROM items i
+             LEFT JOIN user_items ui ON i.id = ui.item_id AND ui.user_id = ?
+             WHERE i.is_active = TRUE
+             ORDER BY
+                CASE WHEN i.type IN ('AVATAR', 'COVER_PHOTO') AND ui.item_id IS NOT NULL THEN 1 ELSE 0 END ASC,
+                i.price ASC`,
+            [userId]
+        ).then(([r]) => r as any[]),
+        hasOpenedMysteryBoxToday(userId),
+    ]);
+
+    const weekend = isVNWeekend();
+    return rows.map((row) => ({
+        ...row,
+        ...(row.type === 'MYSTERY_BOX'
+            ? { purchased_today: openedMysteryToday, is_weekend: weekend }
+            : {}),
+    }));
 };
 
 export const findItemById = async (id: string) => {
     const [rows] = await pool.execute(
-        `SELECT id, name, type, price, price_type, is_active, collection_id, image_url FROM items WHERE id = ? LIMIT 1`,
+        `SELECT id, name, type, price, price_type, description, is_active, collection_id, image_url, required_level
+         FROM items
+         WHERE id = ? LIMIT 1`,
         [id]
     );
     const items = rows as any[];
@@ -29,33 +91,98 @@ export const findItemById = async (id: string) => {
 
 export const getUserInventory = async (userId: string) => {
     const [rows] = await pool.execute(
-        `SELECT i.id, ui.quantity, i.name, i.type, i.description, i.image_url
+        `SELECT i.id, ui.quantity, ui.is_active, i.name, i.type, i.description, i.image_url, i.price_type
          FROM user_items ui
          JOIN items i ON i.id = ui.item_id
-         WHERE ui.user_id = ?`,
+         WHERE ui.user_id = ? AND ui.quantity > 0
+         ORDER BY ui.is_active DESC, i.type ASC, i.name ASC`,
         [userId]
     );
     return rows as any[];
 };
 
-export const purchaseItem = async (userId: string, item: { id: string; name: string; price: number; type: string; price_type: string }) => {
+function pickMysteryRewardCandidate(candidates: any[], weekend: boolean) {
+    // Trọng số theo ngày thường vs cuối tuần (Freeze & Restore tăng mạnh vào Thứ 7 / Chủ Nhật)
+    const typeWeights: Record<string, number> = weekend
+        ? {
+              EXP_BOOSTER: 26,
+              RANK_BOOST: 22,
+              RANK_SHIELD: 22,
+              STREAK_FREEZE: 15,
+              STREAK_RESTORE: 15,
+          }
+        : {
+              EXP_BOOSTER: 40,
+              RANK_BOOST: 28,
+              RANK_SHIELD: 27,
+              STREAK_FREEZE: 2.5,
+              STREAK_RESTORE: 2.5,
+          };
+
+    // Chia đều trọng số nếu DB có nhiều biến thể cùng một type
+    const countsByType: Record<string, number> = {};
+    for (const c of candidates) {
+        countsByType[c.type] = (countsByType[c.type] || 0) + 1;
+    }
+
+    const weighted = candidates.map((c) => ({
+        item: c,
+        weight: (typeWeights[c.type] ?? 10) / Math.max(1, countsByType[c.type] || 1),
+    }));
+
+    const totalWeight = weighted.reduce((sum, entry) => sum + entry.weight, 0);
+    let roll = Math.random() * totalWeight;
+    for (const entry of weighted) {
+        roll -= entry.weight;
+        if (roll <= 0) return entry.item;
+    }
+    return weighted[weighted.length - 1]!.item;
+}
+
+export interface PurchaseResult {
+    mysteryReward: {
+        id: string;
+        name: string;
+        type: string;
+        description: string | null;
+        image_url: string | null;
+        rarity: 'RARE' | 'COMMON';
+        isWeekend: boolean;
+    } | null;
+}
+
+export const purchaseItem = async (
+    userId: string,
+    item: {
+        id: string;
+        name: string;
+        price: number;
+        type: string;
+        price_type: string;
+        required_level?: number;
+        collection_id?: string | null;
+    }
+): Promise<PurchaseResult> => {
     const connection = await pool.getConnection();
+    const todayStr = getVNDateString();
+    const weekend = isVNWeekend();
+    let mysteryReward: PurchaseResult['mysteryReward'] = null;
 
     try {
         await connection.beginTransaction();
 
-        const [ownedRows] = await connection.execute(
-            `SELECT id FROM user_items WHERE user_id = ? AND item_id = ?`,
-            [userId, item.id]
-        );
-        if ((ownedRows as any[]).length > 0) {
-            if (['AVATAR', 'COVER_PHOTO', 'THEME'].includes(item.type)) {
+        if (PERMANENT_ITEM_TYPES.has(item.type)) {
+            const [ownedRows] = await connection.execute(
+                `SELECT id FROM user_items WHERE user_id = ? AND item_id = ?`,
+                [userId, item.id]
+            );
+            if ((ownedRows as any[]).length > 0) {
                 throw new Error('ALREADY_OWNED');
             }
         }
 
         const [walletRows] = await connection.execute(
-            `SELECT coin_balance, diamond_balance FROM wallets WHERE user_id = ? FOR UPDATE`,
+            `SELECT coin_balance, diamond_balance, level FROM wallets WHERE user_id = ? FOR UPDATE`,
             [userId]
         );
         const wallet = (walletRows as any[])[0];
@@ -64,41 +191,133 @@ export const purchaseItem = async (userId: string, item: { id: string; name: str
             throw new Error('INSUFFICIENT_BALANCE');
         }
 
-        if (item.price_type === 'COIN') {
-            if (wallet.coin_balance < item.price) throw new Error('INSUFFICIENT_BALANCE');
-            await connection.execute(`UPDATE wallets SET coin_balance = coin_balance - ? WHERE user_id = ?`, [item.price, userId]);
-        } else if (item.price_type === 'DIAMOND') {
-            if (wallet.diamond_balance < item.price) throw new Error('INSUFFICIENT_BALANCE');
-            await connection.execute(`UPDATE wallets SET diamond_balance = diamond_balance - ? WHERE user_id = ?`, [item.price, userId]);
-        } else {
-            // Default to coin if price_type is not defined correctly
-            if (wallet.coin_balance < item.price) throw new Error('INSUFFICIENT_BALANCE');
-            await connection.execute(`UPDATE wallets SET coin_balance = coin_balance - ? WHERE user_id = ?`, [item.price, userId]);
+        const requiredLevel = Number(item.required_level || 1);
+        if (Number(wallet.level || 1) < requiredLevel) {
+            throw new Error('LEVEL_TOO_LOW');
         }
 
-        await connection.execute(
-            `INSERT INTO user_items (id, user_id, item_id, quantity)
-             VALUES (?, ?, ?, 1)
-             ON DUPLICATE KEY UPDATE quantity = quantity + 1`,
-            [uuidv4(), userId, item.id]
-        );
+        // Kiểm tra giới hạn 1 lần/ngày cho Mystery Box ngay trong Transaction sau khi khóa ví
+        if (item.type === 'MYSTERY_BOX') {
+            const [dailyCheck] = await connection.execute(
+                `SELECT COUNT(*) AS cnt FROM billing_transactions
+                 WHERE user_id = ?
+                   AND transaction_type = 'BUY_ITEM'
+                   AND JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.item_type')) = 'MYSTERY_BOX'
+                   AND DATE(CONVERT_TZ(created_at, '+00:00', '+07:00')) = ?`,
+                [userId, todayStr]
+            );
+            if (Number((dailyCheck as any[])[0]?.cnt || 0) > 0) {
+                throw new Error('MYSTERY_BOX_DAILY_LIMIT');
+            }
+        }
 
-        await connection.execute(
-            `INSERT INTO billing_transactions (id, user_id, amount, transaction_type, metadata)
-             VALUES (?, ?, ?, 'BUY_ITEM', ?)`,
-            [uuidv4(), userId, -item.price, JSON.stringify({ item_id: item.id, item_name: item.name })]
-        );
+        if (item.price_type === 'DIAMOND') {
+            if (wallet.diamond_balance < item.price) throw new Error('INSUFFICIENT_BALANCE');
+            await connection.execute(
+                `UPDATE wallets SET diamond_balance = diamond_balance - ? WHERE user_id = ?`,
+                [item.price, userId]
+            );
+        } else {
+            if (wallet.coin_balance < item.price) throw new Error('INSUFFICIENT_BALANCE');
+            await connection.execute(
+                `UPDATE wallets SET coin_balance = coin_balance - ? WHERE user_id = ?`,
+                [item.price, userId]
+            );
+        }
+
+        if (item.type === 'MYSTERY_BOX') {
+            const placeholders = MYSTERY_REWARD_POOL_TYPES.map(() => '?').join(', ');
+            const [poolRows] = await connection.execute(
+                `SELECT id, name, type, description, image_url
+                 FROM items
+                 WHERE type IN (${placeholders}) AND is_active = TRUE`,
+                [...MYSTERY_REWARD_POOL_TYPES]
+            );
+            const candidates = poolRows as any[];
+            if (candidates.length === 0) {
+                throw new Error('MYSTERY_BOX_EMPTY_POOL');
+            }
+
+            const picked = pickMysteryRewardCandidate(candidates, weekend);
+            await connection.execute(
+                `INSERT INTO user_items (id, user_id, item_id, quantity, is_active)
+                 VALUES (?, ?, ?, 1, FALSE)
+                 ON DUPLICATE KEY UPDATE quantity = quantity + 1`,
+                [uuidv4(), userId, picked.id]
+            );
+
+            await connection.execute(
+                `INSERT INTO billing_transactions (id, user_id, amount, transaction_type, metadata)
+                 VALUES (?, ?, ?, 'BUY_ITEM', ?)`,
+                [
+                    uuidv4(),
+                    userId,
+                    -item.price,
+                    JSON.stringify({
+                        item_id: item.id,
+                        item_name: item.name,
+                        item_type: 'MYSTERY_BOX',
+                        price_type: item.price_type || 'COIN',
+                        reward_item_id: picked.id,
+                        reward_item_type: picked.type,
+                        reward_item_name: picked.name,
+                        is_weekend: weekend,
+                    }),
+                ]
+            );
+
+            mysteryReward = {
+                id: picked.id,
+                name: picked.name,
+                type: picked.type,
+                description: picked.description || null,
+                image_url: picked.image_url || null,
+                rarity: RARE_REWARD_TYPES.has(picked.type) ? 'RARE' : 'COMMON',
+                isWeekend: weekend,
+            };
+        } else {
+            await connection.execute(
+                `INSERT INTO user_items (id, user_id, item_id, quantity, is_active)
+                 VALUES (?, ?, ?, 1, FALSE)
+                 ON DUPLICATE KEY UPDATE quantity = quantity + 1`,
+                [uuidv4(), userId, item.id]
+            );
+
+            await connection.execute(
+                `INSERT INTO billing_transactions (id, user_id, amount, transaction_type, metadata)
+                 VALUES (?, ?, ?, 'BUY_ITEM', ?)`,
+                [
+                    uuidv4(),
+                    userId,
+                    -item.price,
+                    JSON.stringify({
+                        item_id: item.id,
+                        item_name: item.name,
+                        item_type: item.type,
+                        price_type: item.price_type || 'COIN',
+                    }),
+                ]
+            );
+        }
 
         await connection.commit();
 
-        // --- Achievement Events (chạy sau commit, không ảnh hưởng transaction) ---
-        // 1. Tổng xu đã tiêu
-        await updateAchievementProgress(userId, 'total_coin_spent', item.price);
-        await updateGoalProgress(userId, 'total_coin_spent', item.price);
+        if (item.type === 'MYSTERY_BOX') {
+            try {
+                await redis.set(getMysteryBoxRedisKey(userId), '1', 'EX', MYSTERY_BOX_DAILY_TTL_SEC);
+            } catch {
+                // Không làm lỗi giao dịch đã commit nếu Redis cache ghi thất bại
+            }
+        }
 
-        // 2. Kiểm tra bộ sưu tập hoàn chỉnh (nếu item thuộc 1 collection)
-        if ((item as any).collection_id) {
-            const collectionId = (item as any).collection_id;
+        // --- Achievement Events (chạy sau commit) ---
+        if (item.price_type !== 'DIAMOND' && item.price > 0) {
+            await updateAchievementProgress(userId, 'total_coin_spent', item.price);
+            await updateGoalProgress(userId, 'total_coin_spent', item.price);
+        }
+
+        if (item.collection_id) {
+            const collectionId = item.collection_id;
             const [countRows] = await pool.execute(
                 `SELECT
                    (SELECT COUNT(*) FROM items WHERE collection_id = ?) AS total_items,
@@ -114,8 +333,7 @@ export const purchaseItem = async (userId: string, item: { id: string; name: str
             }
         }
 
-        return true;
-
+        return { mysteryReward };
     } catch (error) {
         await connection.rollback();
         throw error;
@@ -126,7 +344,7 @@ export const purchaseItem = async (userId: string, item: { id: string; name: str
 
 export const equipItemInDb = async (userId: string, itemId: string) => {
     const [ownedRows] = await pool.execute(
-        `SELECT id FROM user_items WHERE user_id = ? AND item_id = ?`,
+        `SELECT id FROM user_items WHERE user_id = ? AND item_id = ? AND quantity > 0`,
         [userId, itemId]
     );
     if ((ownedRows as any[]).length === 0) {
@@ -143,4 +361,111 @@ export const equipItemInDb = async (userId: string, itemId: string) => {
     } else {
         throw new Error('NOT_EQUIPPABLE');
     }
+};
+
+export const useOrToggleItemInDb = async (userId: string, itemId: string) => {
+    const item = await findItemById(itemId);
+    if (!item) throw new Error('NOT_FOUND');
+
+    if (TOGGLEABLE_BOOSTER_TYPES.has(item.type)) {
+        const [ownedRows] = await pool.execute(
+            `SELECT id, quantity, is_active FROM user_items WHERE user_id = ? AND item_id = ? AND quantity > 0 LIMIT 1`,
+            [userId, itemId]
+        );
+        const owned = (ownedRows as any[])[0];
+        if (!owned) throw new Error('NOT_OWNED');
+
+        const nextActive = !Boolean(owned.is_active);
+        await pool.execute(`UPDATE user_items SET is_active = ? WHERE id = ?`, [nextActive, owned.id]);
+
+        const actionLabel = item.type === 'STREAK_FREEZE'
+            ? (nextActive ? 'Đã bật chế độ tự động Đóng băng chuỗi!' : 'Đã tắt chế độ tự động Đóng băng chuỗi.')
+            : (nextActive ? `Đã kích hoạt "${item.name}" cho trận Arena tiếp theo!` : `Đã tạm tắt "${item.name}".`);
+
+        return {
+            action: 'toggled' as const,
+            itemType: item.type,
+            isActive: nextActive,
+            message: actionLabel,
+        };
+    }
+
+    if (item.type === 'STREAK_RESTORE') {
+        const connection = await pool.getConnection();
+        try {
+            await connection.beginTransaction();
+
+            const [ownedRows] = await connection.execute(
+                `SELECT id, quantity FROM user_items WHERE user_id = ? AND item_id = ? AND quantity > 0 FOR UPDATE`,
+                [userId, itemId]
+            );
+            const owned = (ownedRows as any[])[0];
+            if (!owned) throw new Error('NOT_OWNED');
+
+            const [walletRows] = await connection.execute(
+                `SELECT current_streak, longest_streak, previous_streak,
+                        DATE_FORMAT(last_study_date, '%Y-%m-%d') AS last_study_str
+                 FROM wallets WHERE user_id = ? FOR UPDATE`,
+                [userId]
+            );
+            const wallet = (walletRows as any[])[0];
+            if (!wallet) throw new Error('NO_LOST_STREAK');
+
+            const todayStr = getVNDateString();
+            const lastStudyStr: string | null = wallet.last_study_str || null;
+            const currentStreak = Number(wallet.current_streak || 0);
+            const previousStreak = Number(wallet.previous_streak || 0);
+
+            let restoredStreak = 0;
+            if (lastStudyStr === todayStr && previousStreak > currentStreak) {
+                // Đã học 1 bài hôm nay làm chuỗi reset về 1 và lưu previous_streak = 7 -> hồi về 7 + 1 = 8
+                restoredStreak = previousStreak + 1;
+            } else if (lastStudyStr) {
+                const diffDays = Math.round(
+                    (parseIsoDateToUtcMs(todayStr) - parseIsoDateToUtcMs(lastStudyStr)) / (1000 * 60 * 60 * 24)
+                );
+                if (diffDays > 1 && currentStreak > 0) {
+                    // Nghỉ > 1 ngày chưa học bài nào hôm nay, DB vẫn giữ chuỗi cũ 7 -> hồi ngay lên 7 + 1 = 8
+                    restoredStreak = currentStreak + 1;
+                }
+            }
+
+            if (restoredStreak <= 0) {
+                throw new Error('NO_LOST_STREAK');
+            }
+
+            const nextQty = Number(owned.quantity) - 1;
+            if (nextQty > 0) {
+                await connection.execute(`UPDATE user_items SET quantity = ? WHERE id = ?`, [nextQty, owned.id]);
+            } else {
+                await connection.execute(`DELETE FROM user_items WHERE id = ?`, [owned.id]);
+            }
+
+            const newLongest = Math.max(Number(wallet.longest_streak || 0), restoredStreak);
+            await connection.execute(
+                `UPDATE wallets
+                 SET current_streak = ?, longest_streak = ?, previous_streak = 0, last_study_date = ?
+                 WHERE user_id = ?`,
+                [restoredStreak, newLongest, todayStr, userId]
+            );
+
+            await connection.commit();
+
+            await setAchievementProgress(userId, 'current_streak', restoredStreak);
+
+            return {
+                action: 'restored' as const,
+                itemType: 'STREAK_RESTORE',
+                restoredStreak,
+                message: `Khôi phục thành công! Chuỗi ngày học của bạn đã trở lại ${restoredStreak} ngày.`,
+            };
+        } catch (err) {
+            await connection.rollback();
+            throw err;
+        } finally {
+            connection.release();
+        }
+    }
+
+    throw new Error('NOT_USABLE');
 };

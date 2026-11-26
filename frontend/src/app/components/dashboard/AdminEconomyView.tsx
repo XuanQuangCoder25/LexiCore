@@ -19,7 +19,11 @@ import {
   BookImage,
   CircleDollarSign,
   Gem,
-  CheckCircle2
+  CheckCircle2,
+  Flame,
+  Zap,
+  TrendingUp,
+  ShieldCheck
 } from "lucide-react";
 import { optimizeImageUrl } from "../../services/arena-service";
 
@@ -78,13 +82,23 @@ export interface AdminAchievement {
 }
 
 const TYPE_LABELS: Record<string, string> = {
-  STREAK_FREEZE: "Streak Freeze",
+  STREAK_FREEZE: "Đóng băng chuỗi",
+  STREAK_RESTORE: "Khôi phục chuỗi",
+  EXP_BOOSTER: "Bình x2 EXP",
+  RANK_BOOST: "Tăng tốc Rank",
+  RANK_SHIELD: "Khiên bảo vệ Rank",
+  MYSTERY_BOX: "Rương bí ẩn",
   AVATAR: "Avatar",
   COVER_PHOTO: "Ảnh bìa",
 };
 
 const TYPE_ICONS: Record<string, React.ComponentType<any>> = {
-  STREAK_FREEZE: Shield,
+  STREAK_FREEZE: ShieldCheck,
+  STREAK_RESTORE: Flame,
+  EXP_BOOSTER: Zap,
+  RANK_BOOST: TrendingUp,
+  RANK_SHIELD: Shield,
+  MYSTERY_BOX: Package,
   AVATAR: ImageIcon,
   COVER_PHOTO: ImageIcon,
 };
@@ -917,7 +931,8 @@ export function AdminView() {
               {([
                 { label: "Tên vật phẩm", field: "name", type: "text" },
                 { label: "Mô tả", field: "description", type: "text" },
-                { label: "Loại", field: "type", type: "text" },
+                { label: "Loại", field: "type", type: "select_type" },
+                { label: "Loại tiền tệ", field: "price_type", type: "select_currency" },
                 { label: "Giá", field: "price", type: "number" },
                 { label: "URL ảnh", field: "image_url", type: "text" },
                 { label: "Level yêu cầu", field: "required_level", type: "number" },
@@ -926,18 +941,45 @@ export function AdminView() {
                   <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">{label}</span>
                   <div className="flex items-center gap-3">
                     {isEditing[String(field)] ? (
-                      <input
-                        type={type}
-                        className="flex-1 bg-transparent border-b border-primary outline-none py-1 focus:border-primary text-sm font-medium"
-                        value={String(editFields[field] ?? "")}
-                        onChange={(e) => setEditFields(f => ({
-                          ...f,
-                          [field]: type === "number" ? Number(e.target.value) : e.target.value
-                        }))}
-                        autoFocus
-                      />
+                      type === "select_type" ? (
+                        <select
+                          className="flex-1 bg-background border rounded-md px-2 py-1 text-sm font-medium outline-none"
+                          value={String(editFields.type ?? "AVATAR")}
+                          onChange={(e) => setEditFields(f => ({ ...f, type: e.target.value }))}
+                          autoFocus
+                        >
+                          {Object.entries(TYPE_LABELS).map(([val, lbl]) => (
+                            <option key={val} value={val}>{lbl}</option>
+                          ))}
+                        </select>
+                      ) : type === "select_currency" ? (
+                        <select
+                          className="flex-1 bg-background border rounded-md px-2 py-1 text-sm font-medium outline-none"
+                          value={String(editFields.price_type ?? "COIN")}
+                          onChange={(e) => setEditFields(f => ({ ...f, price_type: e.target.value as "COIN" | "DIAMOND" }))}
+                          autoFocus
+                        >
+                          <option value="COIN">Coin</option>
+                          <option value="DIAMOND">Diamond</option>
+                        </select>
+                      ) : (
+                        <input
+                          type={type}
+                          className="flex-1 bg-transparent border-b border-primary outline-none py-1 focus:border-primary text-sm font-medium"
+                          value={String(editFields[field] ?? "")}
+                          onChange={(e) => setEditFields(f => ({
+                            ...f,
+                            [field]: type === "number" ? Number(e.target.value) : e.target.value
+                          }))}
+                          autoFocus
+                        />
+                      )
                     ) : (
-                      <p className="flex-1 text-sm font-medium break-all">{String(editFields[field] ?? "")}</p>
+                      <p className="flex-1 text-sm font-medium break-all">
+                        {field === "type"
+                          ? (TYPE_LABELS[String(editFields.type ?? "")] ?? String(editFields.type ?? ""))
+                          : String(editFields[field] ?? "")}
+                      </p>
                     )}
                     <button
                       className="text-muted-foreground hover:text-primary transition-colors"

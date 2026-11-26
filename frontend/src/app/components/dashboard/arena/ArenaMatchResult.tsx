@@ -22,6 +22,8 @@ import {
   Users,
   Hourglass,
   AlertCircle,
+  Shield,
+  TrendingUp,
 } from 'lucide-react';
 import { getRankBadgeUrl } from '../../../services/arena-service';
 import { getNameGradientClass, getVipAvatarFrameClass } from '../../../utils/vipStyling';
@@ -436,8 +438,11 @@ export const ArenaMatchResult: React.FC<ArenaMatchResultProps> = ({
   const isLoss = myResult === 'LOSS';
   const isDraw = myResult === 'DRAW';
 
-  // Nhận diện trạng thái x2 thưởng từ gói cước
+  // Nhận diện trạng thái x2 thưởng từ gói cước và Booster vật phẩm
   const isDouble = Boolean(gameOverData.wasDoubleReward || myStats.wasDoubleReward);
+  const usedExpBooster = Boolean(myStats.usedExpBooster);
+  const usedRankBoost = Boolean(myStats.usedRankBoost);
+  const usedRankShield = Boolean(myStats.usedRankShield);
   const earnedCoins =
     typeof myStats.earnedCoins === 'number'
       ? myStats.earnedCoins
@@ -1129,8 +1134,30 @@ export const ArenaMatchResult: React.FC<ArenaMatchResultProps> = ({
               </div>
             </div>
 
-            {/* Chú thích trạng thái phần thưởng */}
-            <div className="pt-1">
+            {/* Chú thích trạng thái phần thưởng & Booster đã dùng */}
+            <div className="pt-1 space-y-2">
+              {(usedExpBooster || usedRankBoost || usedRankShield) && (
+                <div className="flex flex-wrap items-center justify-center gap-1.5">
+                  {usedExpBooster && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-indigo-500/35 bg-indigo-500/12 text-indigo-600 dark:text-indigo-400 text-[10px] font-bold">
+                      <Zap className="w-3 h-3" />
+                      Bình x2 EXP
+                    </span>
+                  )}
+                  {usedRankBoost && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-amber-500/35 bg-amber-500/12 text-amber-600 dark:text-amber-400 text-[10px] font-bold">
+                      <TrendingUp className="w-3 h-3" />
+                      Rank Boost x2 RP/LP
+                    </span>
+                  )}
+                  {usedRankShield && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-sky-500/35 bg-sky-500/12 text-sky-600 dark:text-sky-400 text-[10px] font-bold">
+                      <Shield className="w-3 h-3" />
+                      Khiên Bảo Vệ Rank (0 RP)
+                    </span>
+                  )}
+                </div>
+              )}
               {isDouble ? (
                 <p className="text-[11px] text-muted-foreground/85 font-medium flex items-center justify-center gap-1.5 bg-muted/30 px-2.5 py-1.5 rounded-xl border border-border/30">
                   <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-500" />

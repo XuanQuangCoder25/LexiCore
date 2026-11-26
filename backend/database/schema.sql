@@ -119,6 +119,10 @@ CREATE TABLE items (
     type ENUM(
         'STREAK_FREEZE',
         'STREAK_RESTORE',
+        'EXP_BOOSTER',
+        'RANK_BOOST',
+        'RANK_SHIELD',
+        'MYSTERY_BOX',
         'AVATAR',
         'COVER_PHOTO'
     ) NOT NULL,

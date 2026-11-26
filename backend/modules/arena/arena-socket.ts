@@ -17,6 +17,7 @@ import {
 } from './arena-rank.utils';
 import {
     getPlayersWallets,
+    getPlayersArmedArenaBoosters,
     saveMatchTransaction,
     MatchWordRecord,
     ARENA_MATCH_REWARDS,
@@ -819,8 +820,11 @@ export async function finishMatch(
     );
     const winnerId = result === 'P1_WIN' ? player1Id : (result === 'P2_WIN' ? player2Id : null);
 
-    // 2. Lấy thông tin ví & rank hiện tại của 2 người chơi
-    const walletsMap = await getPlayersWallets(player1Id, player2Id);
+    // 2. Lấy thông tin ví, rank và các Booster đang bật của 2 người chơi
+    const [walletsMap, armedBoostersMap] = await Promise.all([
+        getPlayersWallets(player1Id, player2Id),
+        getPlayersArmedArenaBoosters(player1Id, player2Id),
+    ]);
     const p1Wallet = walletsMap.get(player1Id) || {
         user_id: player1Id,
         arena_rank: rankSnapshot,
@@ -838,22 +842,48 @@ export async function finishMatch(
         arena_longest_win_streak: 0,
     };
 
-    // 3. Tính toán rank, điểm số và streak mới
+    const matchType = room['matchType'] || 'RANK';
+
+    // 3. Tính toán rank, điểm số, Booster & streak mới
     const p1MatchResult = result === 'P1_WIN' ? 'WIN' : (result === 'P2_WIN' ? 'LOSS' : 'DRAW');
     const p2MatchResult = result === 'P2_WIN' ? 'WIN' : (result === 'P1_WIN' ? 'LOSS' : 'DRAW');
+
+    const p1Armed = armedBoostersMap.get(player1Id) || new Set();
+    const p2Armed = armedBoostersMap.get(player2Id) || new Set();
+
+    const p1UsedRankBoost = matchType === 'RANK' && p1MatchResult === 'WIN' && p1Armed.has('RANK_BOOST');
+    const p1UsedRankShield = matchType === 'RANK' && p1MatchResult === 'LOSS' && p1Armed.has('RANK_SHIELD');
+    const p1UsedExpBooster = matchType !== 'FRIENDLY' && p1Armed.has('EXP_BOOSTER');
+
+    const p2UsedRankBoost = matchType === 'RANK' && p2MatchResult === 'WIN' && p2Armed.has('RANK_BOOST');
+    const p2UsedRankShield = matchType === 'RANK' && p2MatchResult === 'LOSS' && p2Armed.has('RANK_SHIELD');
+    const p2UsedExpBooster = matchType !== 'FRIENDLY' && p2Armed.has('EXP_BOOSTER');
 
     const p1Progression = calculateRankProgression(
         p1Wallet.arena_rank,
         p1Wallet.rank_point,
         p1Wallet.leaderboard_point,
-        p1MatchResult
+        p1MatchResult,
+        { boostDoubleWin: p1UsedRankBoost, rankShield: p1UsedRankShield }
     );
     const p2Progression = calculateRankProgression(
         p2Wallet.arena_rank,
         p2Wallet.rank_point,
         p2Wallet.leaderboard_point,
-        p2MatchResult
+        p2MatchResult,
+        { boostDoubleWin: p2UsedRankBoost, rankShield: p2UsedRankShield }
     );
+
+    const p1ConsumedBoosters: string[] = [
+        ...(p1UsedExpBooster ? ['EXP_BOOSTER'] : []),
+        ...(p1UsedRankBoost ? ['RANK_BOOST'] : []),
+        ...(p1UsedRankShield ? ['RANK_SHIELD'] : []),
+    ];
+    const p2ConsumedBoosters: string[] = [
+        ...(p2UsedExpBooster ? ['EXP_BOOSTER'] : []),
+        ...(p2UsedRankBoost ? ['RANK_BOOST'] : []),
+        ...(p2UsedRankShield ? ['RANK_SHIELD'] : []),
+    ];
 
     const p1WinStreak = result === 'P1_WIN' ? p1Wallet.arena_current_win_streak + 1 : 0;
     const p2WinStreak = result === 'P2_WIN' ? p2Wallet.arena_current_win_streak + 1 : 0;
@@ -914,7 +944,6 @@ export async function finishMatch(
     });
 
     // 5. Tính toán phần thưởng và số trận trong ngày theo hạng gói (Tier)
-    const matchType = room['matchType'] || 'RANK';
     const todayKey = getVNDateKey();
 
     // Tăng biến đếm số trận Rank trong ngày cho cả 2 người chơi (nếu là trận Rank)
@@ -965,13 +994,15 @@ export async function finishMatch(
     const p1BaseRewards = ARENA_MATCH_REWARDS[p1MatchResult];
     const p2BaseRewards = ARENA_MATCH_REWARDS[p2MatchResult];
 
-    // Trận Giao Hữu: Tuyệt đối 0 Coin, 0 EXP, không áp dụng nhân đôi
+    // Trận Giao Hữu: Tuyệt đối 0 Coin, 0 EXP, không áp dụng nhân đôi; EXP_BOOSTER nhân đôi EXP khi không phải Friendly
     const isFriendly = matchType === 'FRIENDLY';
     const p1Coins = isFriendly ? 0 : (p1WasDouble ? p1BaseRewards.coins * 2 : p1BaseRewards.coins);
-    const p1Exp = isFriendly ? 0 : (p1WasDouble ? p1BaseRewards.exp * 2 : p1BaseRewards.exp);
+    const p1ExpBase = isFriendly ? 0 : (p1WasDouble ? p1BaseRewards.exp * 2 : p1BaseRewards.exp);
+    const p1Exp = p1UsedExpBooster ? p1ExpBase * 2 : p1ExpBase;
 
     const p2Coins = isFriendly ? 0 : (p2WasDouble ? p2BaseRewards.coins * 2 : p2BaseRewards.coins);
-    const p2Exp = isFriendly ? 0 : (p2WasDouble ? p2BaseRewards.exp * 2 : p2BaseRewards.exp);
+    const p2ExpBase = isFriendly ? 0 : (p2WasDouble ? p2BaseRewards.exp * 2 : p2BaseRewards.exp);
+    const p2Exp = p2UsedExpBooster ? p2ExpBase * 2 : p2ExpBase;
 
     // 6. Lưu vào MySQL qua DB Transaction
     const p1FinalRank = matchType === 'RANK' ? p1Progression.newRank : p1Wallet.arena_rank;
@@ -1000,6 +1031,7 @@ export async function finishMatch(
                 progression: p1Progression,
                 winStreak: p1WinStreak,
                 rewards: { coins: p1Coins, exp: p1Exp, wasDoubleReward: p1WasDouble },
+                consumedBoosters: p1ConsumedBoosters,
             },
             p2: {
                 userId: player2Id,
@@ -1008,6 +1040,7 @@ export async function finishMatch(
                 progression: p2Progression,
                 winStreak: p2WinStreak,
                 rewards: { coins: p2Coins, exp: p2Exp, wasDoubleReward: p2WasDouble },
+                consumedBoosters: p2ConsumedBoosters,
             },
             words: matchWordRecords,
         });
@@ -1033,7 +1066,8 @@ export async function finishMatch(
         wasDoubleReward: boolean,
         earnedCoins: number,
         earnedExp: number,
-        includePromotion: boolean
+        includePromotion: boolean,
+        boosters?: { usedExpBooster: boolean; usedRankBoost: boolean; usedRankShield: boolean }
     ) => ({
         id: userId,
         correct,
@@ -1055,6 +1089,7 @@ export async function finishMatch(
         wasDoubleReward,
         earnedCoins,
         earnedExp,
+        ...(boosters || {}),
     });
 
     // Emit cho Player 1
@@ -1076,7 +1111,8 @@ export async function finishMatch(
             p1WasDouble,
             p1Coins,
             p1Exp,
-            true
+            true,
+            { usedExpBooster: p1UsedExpBooster, usedRankBoost: p1UsedRankBoost, usedRankShield: p1UsedRankShield }
         ),
         opponentStats: buildGameOverStats(
             player2Id,
@@ -1088,7 +1124,8 @@ export async function finishMatch(
             p2WasDouble,
             p2Coins,
             p2Exp,
-            false
+            false,
+            { usedExpBooster: p2UsedExpBooster, usedRankBoost: p2UsedRankBoost, usedRankShield: p2UsedRankShield }
         ),
         words: clientWords.map((w) => ({
             orderIndex: w.orderIndex,
@@ -1127,7 +1164,8 @@ export async function finishMatch(
             p2WasDouble,
             p2Coins,
             p2Exp,
-            true
+            true,
+            { usedExpBooster: p2UsedExpBooster, usedRankBoost: p2UsedRankBoost, usedRankShield: p2UsedRankShield }
         ),
         opponentStats: buildGameOverStats(
             player1Id,
@@ -1139,7 +1177,8 @@ export async function finishMatch(
             p1WasDouble,
             p1Coins,
             p1Exp,
-            false
+            false,
+            { usedExpBooster: p1UsedExpBooster, usedRankBoost: p1UsedRankBoost, usedRankShield: p1UsedRankShield }
         ),
         words: clientWords.map((w) => ({
             orderIndex: w.orderIndex,

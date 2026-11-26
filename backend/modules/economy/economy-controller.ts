@@ -4,6 +4,7 @@ import {
     getInventory,
     buyItem,
     equipItem,
+    useOrToggleItem,
 } from './economy-service';
 
 export const getStoreItemsHandler = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -36,6 +37,15 @@ export const buyItemHandler = async (req: Request, res: Response, next: NextFunc
 export const equipItemHandler = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
         const result = await equipItem(req.user!.id, req.params.itemId as string);
+        res.status(200).json({ success: true, ...result });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const useItemHandler = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+        const result = await useOrToggleItem(req.user!.id, req.params.itemId as string);
         res.status(200).json({ success: true, ...result });
     } catch (error) {
         next(error);

@@ -369,15 +369,39 @@ export interface RankProgressionResult {
     };
 }
 
+export interface RankProgressionOptions {
+    boostDoubleWin?: boolean;
+    rankShield?: boolean;
+}
+
 //  Tính toán cập nhật Rank và Điểm số:
 //  - Thăng bậc khi: điểm mới > threshold. Hạ bậc: Điểm âm
 export function calculateRankProgression(
     currentRank: ArenaRank,
     currentRankPoint: number,
     currentLeaderboardPoint: number,
-    playerResult: 'WIN' | 'LOSS' | 'DRAW'
+    playerResult: 'WIN' | 'LOSS' | 'DRAW',
+    options?: RankProgressionOptions
 ): RankProgressionResult {
-    const { rankPointDelta, leaderboardPointDelta } = calculatePointsChange(playerResult);
+    // Khiên bảo vệ Rank: nếu thua trận Rank -> không mất RP, không mất LP, không tụt bậc
+    if (playerResult === 'LOSS' && options?.rankShield) {
+        return {
+            newRank: currentRank,
+            newRankPoint: currentRankPoint,
+            newLeaderboardPoint: currentLeaderboardPoint,
+            rankPointDelta: 0,
+            leaderboardPointDelta: 0,
+            isPromoted: false,
+            isDemoted: false,
+        };
+    }
+
+    const baseDelta = calculatePointsChange(playerResult);
+    const shouldDoubleWin = playerResult === 'WIN' && Boolean(options?.boostDoubleWin);
+    const rankPointDelta = shouldDoubleWin ? baseDelta.rankPointDelta * 2 : baseDelta.rankPointDelta;
+    const leaderboardPointDelta = shouldDoubleWin
+        ? baseDelta.leaderboardPointDelta * 2
+        : baseDelta.leaderboardPointDelta;
 
     // Điểm leaderboard không âm
     const newLeaderboardPoint = Math.max(0, currentLeaderboardPoint + leaderboardPointDelta);

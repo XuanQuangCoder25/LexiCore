@@ -90,13 +90,27 @@ export function getTierLimit<K extends keyof typeof TIER_LIMITS>(
 }
 
 // ─── Lấy ngày định dạng YYYYMMDD theo múi giờ Việt Nam (UTC+7) ──────────────
-export function getVNDateKey(): string {
+function getVNDateObject(): Date {
   const now = new Date();
-  const vnTime = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+  return new Date(now.getTime() + 7 * 60 * 60 * 1000);
+}
+
+export function getVNDateKey(): string {
+  const vnTime = getVNDateObject();
   const y = vnTime.getUTCFullYear();
   const m = String(vnTime.getUTCMonth() + 1).padStart(2, '0');
   const d = String(vnTime.getUTCDate()).padStart(2, '0');
   return `${y}${m}${d}`;
+}
+
+export function getVNDateString(): string {
+  const key = getVNDateKey();
+  return `${key.slice(0, 4)}-${key.slice(4, 6)}-${key.slice(6, 8)}`;
+}
+
+export function isVNWeekend(): boolean {
+  const day = getVNDateObject().getUTCDay();
+  return day === 0 || day === 6;
 }
 
 // ─── Lấy tier hiện tại còn hiệu lực của người dùng từ cơ sở dữ liệu ──────────

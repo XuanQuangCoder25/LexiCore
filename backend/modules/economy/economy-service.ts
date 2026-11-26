@@ -5,8 +5,8 @@ import {
     getUserInventory,
     purchaseItem,
     equipItemInDb,
+    useOrToggleItemInDb,
 } from './economy-repository';
-
 
 export const getStoreItems = async (userId: string) => {
     return await getActiveItems(userId);
@@ -27,14 +27,29 @@ export const buyItem = async (userId: string, itemId: string) => {
     }
 
     try {
-        await purchaseItem(userId, item);
-        return { message: `Mua thành công vật phẩm "${item.name}"!` };
+        const result = await purchaseItem(userId, item);
+        return {
+            message: result.mysteryReward
+                ? `Mở Rương Bí Ẩn thành công! Bạn nhận được "${result.mysteryReward.name}".`
+                : `Mua thành công vật phẩm "${item.name}"!`,
+            ...(result.mysteryReward ? { mysteryReward: result.mysteryReward } : {}),
+        };
     } catch (error: any) {
         if (error.message === 'INSUFFICIENT_BALANCE') {
-            throw new AppError('Số xu trong ví không đủ để mua vật phẩm này.', 400);
+            const unitName = item.price_type === 'DIAMOND' ? 'kim cương' : 'xu';
+            throw new AppError(`Số ${unitName} trong ví không đủ để mua vật phẩm này.`, 400);
         }
         if (error.message === 'ALREADY_OWNED') {
             throw new AppError('Bạn đã sở hữu vật phẩm này rồi, không thể mua thêm.', 400);
+        }
+        if (error.message === 'LEVEL_TOO_LOW') {
+            throw new AppError(`Bạn cần đạt cấp ${item.required_level || 1} để mua vật phẩm này.`, 400);
+        }
+        if (error.message === 'MYSTERY_BOX_DAILY_LIMIT') {
+            throw new AppError('Bạn đã mở Rương Bí Ẩn hôm nay rồi. Hãy quay lại vào ngày mai!', 400);
+        }
+        if (error.message === 'MYSTERY_BOX_EMPTY_POOL') {
+            throw new AppError('Hiện chưa có vật phẩm Booster nào hoạt động trong kho phần thưởng.', 400);
         }
         throw error;
     }
@@ -43,7 +58,7 @@ export const buyItem = async (userId: string, itemId: string) => {
 export const equipItem = async (userId: string, itemId: string) => {
     try {
         await equipItemInDb(userId, itemId);
-        return { message: "Trang bị thành công!" };
+        return { message: 'Trang bị thành công!' };
     } catch (error: any) {
         if (error.message === 'NOT_OWNED') {
             throw new AppError('Bạn chưa sở hữu vật phẩm này.', 400);
@@ -53,6 +68,26 @@ export const equipItem = async (userId: string, itemId: string) => {
         }
         if (error.message === 'NOT_EQUIPPABLE') {
             throw new AppError('Vật phẩm này không thể trang bị.', 400);
+        }
+        throw error;
+    }
+};
+
+export const useOrToggleItem = async (userId: string, itemId: string) => {
+    try {
+        return await useOrToggleItemInDb(userId, itemId);
+    } catch (error: any) {
+        if (error.message === 'NOT_FOUND') {
+            throw new AppError('Vật phẩm không tồn tại.', 404);
+        }
+        if (error.message === 'NOT_OWNED') {
+            throw new AppError('Bạn chưa sở hữu vật phẩm này hoặc đã dùng hết.', 400);
+        }
+        if (error.message === 'NO_LOST_STREAK') {
+            throw new AppError('Bạn chưa bị mất chuỗi ngày học nào để khôi phục.', 400);
+        }
+        if (error.message === 'NOT_USABLE') {
+            throw new AppError('Vật phẩm này không hỗ trợ kích hoạt.', 400);
         }
         throw error;
     }

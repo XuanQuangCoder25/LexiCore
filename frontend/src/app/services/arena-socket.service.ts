@@ -81,6 +81,9 @@ export interface GameOverPlayerStats {
   wasDoubleReward?: boolean;
   earnedCoins?: number;
   earnedExp?: number;
+  usedExpBooster?: boolean;
+  usedRankBoost?: boolean;
+  usedRankShield?: boolean;
 }
 
 export interface MatchReviewWord {

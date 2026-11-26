@@ -245,6 +245,9 @@ function AppContent() {
       if (e.detail?.diamondBalance !== undefined) {
         setDiamonds(Number(e.detail.diamondBalance));
       }
+      if (e.detail?.streak !== undefined) {
+        setUserStreak(Number(e.detail.streak));
+      }
     };
     const handleOpenFriendlyInvite = () => {
       setTargetFriendForInvite(null);

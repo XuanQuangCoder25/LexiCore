@@ -11,6 +11,7 @@ import {
   Gem,
   ShoppingBag,
   Shield,
+  ShieldCheck,
   Flame,
   Star,
   CheckCircle2,
@@ -18,6 +19,12 @@ import {
   Store,
   Loader2,
   Image as ImageIcon,
+  Zap,
+  TrendingUp,
+  Package,
+  Sparkles,
+  Power,
+  RotateCcw,
 } from "lucide-react";
 import { optimizeImageUrl } from "../../services/arena-service";
 import { StoreShimmerGrid } from "./store/StoreEffects";
@@ -31,6 +38,10 @@ interface StoreItem {
   type: string;
   required_level?: number;
   is_owned?: boolean | number;
+  owned_quantity?: number;
+  is_item_active?: boolean | number;
+  purchased_today?: boolean;
+  is_weekend?: boolean;
   image_url?: string;
 }
 
@@ -40,7 +51,18 @@ interface InventoryItem {
   description: string;
   type: string;
   quantity: number;
+  is_active?: boolean | number;
   image_url?: string;
+}
+
+interface MysteryReward {
+  id: string;
+  name: string;
+  type: string;
+  description: string | null;
+  image_url: string | null;
+  rarity: "RARE" | "COMMON";
+  isWeekend: boolean;
 }
 
 interface CategoryItem {
@@ -52,8 +74,11 @@ const CATEGORIES: CategoryItem[] = [
   { value: "all", label: "All Items" },
   { value: "avatar", label: "Avatar" },
   { value: "cover", label: "Cover" },
-  { value: "protection", label: "Protection" },
+  { value: "boosters", label: "Boosters" },
 ];
+
+const PERMANENT_ITEM_TYPES = new Set(["AVATAR", "COVER_PHOTO", "THEME"]);
+const TOGGLEABLE_BOOSTER_TYPES = new Set(["STREAK_FREEZE", "EXP_BOOSTER", "RANK_BOOST", "RANK_SHIELD"]);
 
 // Map type từ DB sang icon, category lọc và nhãn hiển thị bên dưới ảnh
 const typeConfig: Record<
@@ -63,6 +88,7 @@ const typeConfig: Record<
     category: string;
     label: string;
     badgeClass: string;
+    hint?: string;
   }
 > = {
   AVATAR: {
@@ -78,16 +104,46 @@ const typeConfig: Record<
     badgeClass: "bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/25",
   },
   STREAK_FREEZE: {
-    icon: Shield,
-    category: "protection",
-    label: "Bảo vệ",
-    badgeClass: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25",
+    icon: ShieldCheck,
+    category: "boosters",
+    label: "Bảo vệ chuỗi",
+    badgeClass: "bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border-cyan-500/25",
+    hint: "Tự động đóng băng 1 ngày lỡ học khi đang bật.",
   },
   STREAK_RESTORE: {
     icon: Flame,
-    category: "protection",
-    label: "Bảo vệ",
+    category: "boosters",
+    label: "Khôi phục chuỗi",
+    badgeClass: "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25",
+    hint: "Dùng để khôi phục chuỗi vừa đứt (lên chuỗi cũ + 1).",
+  },
+  EXP_BOOSTER: {
+    icon: Zap,
+    category: "boosters",
+    label: "Booster EXP",
+    badgeClass: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25",
+    hint: "Áp dụng nhân đôi EXP cho 1 trận Arena kế tiếp.",
+  },
+  RANK_BOOST: {
+    icon: TrendingUp,
+    category: "boosters",
+    label: "Booster Rank",
     badgeClass: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25",
+    hint: "Nhân đôi RP & LP nếu thắng trận Rank tiếp theo.",
+  },
+  RANK_SHIELD: {
+    icon: Shield,
+    category: "boosters",
+    label: "Khiên Rank",
+    badgeClass: "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/25",
+    hint: "Không bị trừ RP/LP hoặc tụt hạng khi thua 1 trận Rank.",
+  },
+  MYSTERY_BOX: {
+    icon: Package,
+    category: "boosters",
+    label: "Rương bí ẩn",
+    badgeClass: "bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-500/25",
+    hint: "Mở 1 lần/ngày. Cuối tuần tăng tỉ lệ rơi vật phẩm hiếm!",
   },
 };
 
@@ -97,7 +153,7 @@ function getTypeMeta(type: string) {
   return (
     typeConfig[type] ?? {
       icon: Star,
-      category: "other",
+      category: "boosters",
       label: "Vật phẩm",
       badgeClass: "bg-secondary text-secondary-foreground border-border",
     }
@@ -153,7 +209,9 @@ export function StoreView() {
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [buying, setBuying] = useState(false);
+  const [usingItemId, setUsingItemId] = useState<string | null>(null);
   const [confirmItem, setConfirmItem] = useState<StoreItem | null>(null);
+  const [mysteryReward, setMysteryReward] = useState<MysteryReward | null>(null);
   const [purchaseSuccess, setPurchaseSuccess] = useState<string | null>(null);
   const [activeMainTab, setActiveMainTab] = useState<"store" | "inventory">("store");
   const [activeCategory, setActiveCategory] = useState("all");
@@ -196,13 +254,13 @@ export function StoreView() {
     fetchAll();
   }, [fetchAll]);
 
-  const firePurchaseConfetti = (isDiamond: boolean) => {
+  const firePurchaseConfetti = (isDiamondOrRare: boolean) => {
     try {
       confetti({
         particleCount: 72,
         spread: 68,
         origin: { y: 0.62 },
-        colors: isDiamond
+        colors: isDiamondOrRare
           ? ["#d946ef", "#f472b6", "#fbbf24", "#e879f9"]
           : ["#fbbf24", "#f59e0b", "#fcd34d", "#10b981"],
         disableForReducedMotion: true,
@@ -225,9 +283,17 @@ export function StoreView() {
       if (!res.ok) {
         setErrorMsg(data.message || "Mua hàng thất bại.");
       } else {
-        setPurchaseSuccess(item.name);
         setConfirmItem(null);
-        firePurchaseConfetti(isDiamond);
+
+        if (data.mysteryReward) {
+          const reward: MysteryReward = data.mysteryReward;
+          setMysteryReward(reward);
+          firePurchaseConfetti(reward.rarity === "RARE");
+        } else {
+          setPurchaseSuccess(data.message || `Mua thành công "${item.name}"!`);
+          firePurchaseConfetti(isDiamond);
+          setTimeout(() => setPurchaseSuccess(null), 4000);
+        }
 
         const refreshed = await fetchAll(false);
         if (refreshed) {
@@ -239,7 +305,6 @@ export function StoreView() {
             })
           );
         }
-        setTimeout(() => setPurchaseSuccess(null), 4000);
       }
     } catch {
       setErrorMsg("Lỗi kết nối, vui lòng thử lại.");
@@ -249,19 +314,56 @@ export function StoreView() {
   };
 
   const handleEquip = async (item: InventoryItem) => {
+    setErrorMsg(null);
     try {
       const res = await fetch(`${API_BASE}/api/store/equip/${item.id}`, {
         method: "POST",
         credentials: "include",
       });
       if (res.ok) {
+        setPurchaseSuccess(`Đã trang bị "${item.name}" thành công!`);
         await fetchAll(false);
+        setTimeout(() => setPurchaseSuccess(null), 3500);
       } else {
         const data = await res.json();
         setErrorMsg(data.message || "Không thể trang bị.");
       }
     } catch {
       setErrorMsg("Lỗi kết nối khi trang bị.");
+    }
+  };
+
+  const handleUseOrToggleItem = async (item: InventoryItem) => {
+    if (usingItemId) return;
+    setUsingItemId(item.id);
+    setErrorMsg(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/store/use/${item.id}`, {
+        method: "POST",
+        credentials: "include",
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setPurchaseSuccess(data.message || "Cập nhật vật phẩm thành công!");
+        if (data.action === "restored") {
+          firePurchaseConfetti(true);
+          if (typeof data.restoredStreak === "number") {
+            window.dispatchEvent(
+              new CustomEvent("wallet-balance-change", {
+                detail: { streak: data.restoredStreak },
+              })
+            );
+          }
+        }
+        await fetchAll(false);
+        setTimeout(() => setPurchaseSuccess(null), 4000);
+      } else {
+        setErrorMsg(data.message || "Không thể sử dụng vật phẩm này.");
+      }
+    } catch {
+      setErrorMsg("Lỗi kết nối khi kích hoạt vật phẩm.");
+    } finally {
+      setUsingItemId(null);
     }
   };
 
@@ -300,9 +402,7 @@ export function StoreView() {
           >
             <div className="flex items-center gap-2.5">
               <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <p className="text-sm font-medium">
-                Mua thành công vật phẩm <span className="font-bold">"{purchaseSuccess}"</span>! Đã thêm vào túi đồ của bạn.
-              </p>
+              <p className="text-sm font-medium">{purchaseSuccess}</p>
             </div>
             {activeMainTab === "store" && (
               <Button
@@ -355,7 +455,13 @@ export function StoreView() {
               {filteredStore.map((item, idx) => {
                 const meta = getTypeMeta(item.type);
                 const Icon = meta.icon;
+                const isPermanent = PERMANENT_ITEM_TYPES.has(item.type);
                 const owned = item.is_owned || item.is_owned === 1 || ownedItemIds.has(item.id);
+                const isPermanentOwned = isPermanent && Boolean(owned);
+                const isMysteryBox = item.type === "MYSTERY_BOX";
+                const isMysteryOpenedToday = isMysteryBox && Boolean(item.purchased_today);
+                const ownedQty = Number(item.owned_quantity || 0);
+
                 const isDiamond = String(item.price_type || "COIN").toUpperCase() === "DIAMOND";
                 const currentCurrencyBalance = isDiamond ? diamondBalance : balance;
                 const canAfford = currentCurrencyBalance >= item.price;
@@ -380,7 +486,7 @@ export function StoreView() {
                         {/* Image container hoàn toàn thoáng, không đè chữ/badge lên ảnh */}
                         <div
                           className={`rounded-2xl bg-secondary/30 border flex items-center justify-center overflow-hidden shrink-0 mb-3 group mx-auto ${
-                            item.type === "AVATAR" ? "aspect-square w-40 max-w-[85%]" : "w-full aspect-video"
+                            item.type === "COVER_PHOTO" ? "w-full aspect-video" : "aspect-square w-40 max-w-[85%]"
                           }`}
                         >
                           {item.image_url ? (
@@ -399,9 +505,21 @@ export function StoreView() {
 
                         {/* Text details + Pill phân loại đặt dưới ảnh */}
                         <div className="text-center flex-1 flex flex-col items-center">
-                          <span className={`inline-block text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full border mb-1.5 ${meta.badgeClass}`}>
-                            {meta.label}
-                          </span>
+                          <div className="flex flex-wrap items-center justify-center gap-1.5 mb-1.5">
+                            <span className={`inline-block text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full border ${meta.badgeClass}`}>
+                              {meta.label}
+                            </span>
+                            {!isPermanent && ownedQty > 0 && (
+                              <span className="inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-muted text-muted-foreground border">
+                                Đang có: {ownedQty}
+                              </span>
+                            )}
+                            {isMysteryBox && item.is_weekend && (
+                              <span className="inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                                Rate hiếm Cuối tuần
+                              </span>
+                            )}
+                          </div>
                           <p className="font-semibold leading-tight">{item.name}</p>
                           <p className="text-xs text-muted-foreground mt-1">{item.description}</p>
                           {reqLevel > 1 && (
@@ -432,9 +550,13 @@ export function StoreView() {
                             </span>
                           </div>
 
-                          {owned ? (
+                          {isPermanentOwned ? (
                             <Button variant="secondary" size="sm" disabled className="h-8 rounded-full px-4 text-xs">
                               Đã sở hữu
+                            </Button>
+                          ) : isMysteryOpenedToday ? (
+                            <Button variant="secondary" size="sm" disabled className="h-8 rounded-full px-3 text-xs">
+                              Đã mở hôm nay
                             </Button>
                           ) : (
                             <Button
@@ -454,7 +576,7 @@ export function StoreView() {
                               {!meetsLevel
                                 ? `Cấp ${reqLevel}`
                                 : canAfford
-                                  ? "Buy Now"
+                                  ? (isMysteryBox ? "Mở rương" : "Buy Now")
                                   : isDiamond
                                     ? "Thiếu kim cương"
                                     : "Thiếu xu"}
@@ -470,7 +592,7 @@ export function StoreView() {
           )}
         </TabsContent>
 
-        {/* INVENTORY TAB (Bổ sung 4 tab lọc như tab Store) */}
+        {/* INVENTORY TAB */}
         <TabsContent value="inventory" className="space-y-5 mt-4">
           <CategoryUnderlineTabs
             value={activeInventoryCategory}
@@ -496,6 +618,10 @@ export function StoreView() {
                 const isEquipped =
                   (item.type === "AVATAR" && item.image_url === equippedAvatar) ||
                   (item.type === "COVER_PHOTO" && item.image_url === equippedCover);
+                const isToggleBooster = TOGGLEABLE_BOOSTER_TYPES.has(item.type);
+                const isBoosterActive = isToggleBooster && Boolean(item.is_active);
+                const isStreakRestore = item.type === "STREAK_RESTORE";
+                const isBusy = usingItemId === item.id;
 
                 return (
                   <motion.div
@@ -506,52 +632,96 @@ export function StoreView() {
                     whileHover={{ y: -3 }}
                   >
                     <Card
-                      className={`transition-shadow duration-200 hover:shadow-md ${
-                        isEquipped ? "border-emerald-500/45 bg-emerald-500/5" : ""
+                      className={`transition-shadow duration-200 hover:shadow-md h-full ${
+                        isEquipped || isBoosterActive
+                          ? "border-emerald-500/45 bg-emerald-500/5"
+                          : ""
                       }`}
                     >
-                      <CardContent className="p-4 flex items-center gap-4">
-                        <div
-                          className={`rounded-lg bg-secondary/30 border flex items-center justify-center shrink-0 overflow-hidden ${
-                            item.type === "AVATAR" ? "aspect-square h-14" : "aspect-video h-14"
-                          }`}
-                        >
-                          {item.image_url ? (
-                            <img
-                              src={optimizeImageUrl(item.image_url, {
-                                width: item.type === "COVER_PHOTO" ? 220 : 120,
-                                aspectRatio: item.type === "COVER_PHOTO" ? "16:9" : "1:1",
-                              })}
-                              alt={item.name}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <Icon className="h-6 w-6 text-muted-foreground/50" />
-                          )}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <span className={`inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded border mb-1 ${meta.badgeClass}`}>
-                            {meta.label}
-                          </span>
-                          <p className="font-medium truncate leading-tight">{item.name}</p>
-                          <p className="text-xs text-muted-foreground mt-0.5">Số lượng: {item.quantity}</p>
-                        </div>
-                        <div className="shrink-0 ml-auto pl-2">
-                          {(item.type === "AVATAR" || item.type === "COVER_PHOTO") &&
-                            (isEquipped ? (
-                              <Button variant="secondary" size="sm" disabled className="h-8 rounded-full px-4 text-xs font-semibold">
-                                Đang dùng
-                              </Button>
+                      <CardContent className="p-4 flex flex-col justify-between gap-3 h-full">
+                        <div className="flex items-center gap-3.5">
+                          <div
+                            className={`rounded-lg bg-secondary/30 border flex items-center justify-center shrink-0 overflow-hidden ${
+                              item.type === "COVER_PHOTO" ? "aspect-video h-14" : "aspect-square h-14"
+                            }`}
+                          >
+                            {item.image_url ? (
+                              <img
+                                src={optimizeImageUrl(item.image_url, {
+                                  width: item.type === "COVER_PHOTO" ? 220 : 120,
+                                  aspectRatio: item.type === "COVER_PHOTO" ? "16:9" : "1:1",
+                                })}
+                                alt={item.name}
+                                className="w-full h-full object-cover"
+                              />
                             ) : (
+                              <Icon className="h-6 w-6 text-muted-foreground/50" />
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <span className={`inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded border mb-1 ${meta.badgeClass}`}>
+                              {meta.label}
+                            </span>
+                            <p className="font-medium truncate leading-tight">{item.name}</p>
+                            <p className="text-xs text-muted-foreground mt-0.5">Số lượng: {item.quantity}</p>
+                          </div>
+                          <div className="shrink-0 ml-auto pl-1">
+                            {(item.type === "AVATAR" || item.type === "COVER_PHOTO") &&
+                              (isEquipped ? (
+                                <Button variant="secondary" size="sm" disabled className="h-8 rounded-full px-3.5 text-xs font-semibold">
+                                  Đang dùng
+                                </Button>
+                              ) : (
+                                <Button
+                                  size="sm"
+                                  className="h-8 rounded-full px-4 text-xs bg-emerald-500 hover:bg-emerald-600 text-white font-semibold shadow-sm"
+                                  onClick={() => handleEquip(item)}
+                                >
+                                  Trang bị
+                                </Button>
+                              ))}
+
+                            {isToggleBooster && (
                               <Button
                                 size="sm"
-                                className="h-8 rounded-full px-5 text-xs bg-emerald-500 hover:bg-emerald-600 text-white font-semibold shadow-sm"
-                                onClick={() => handleEquip(item)}
+                                variant={isBoosterActive ? "default" : "outline"}
+                                disabled={isBusy}
+                                onClick={() => handleUseOrToggleItem(item)}
+                                className={`h-8 rounded-full px-3.5 text-xs font-semibold gap-1.5 ${
+                                  isBoosterActive
+                                    ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                                    : ""
+                                }`}
                               >
-                                Trang bị
+                                {isBusy ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <Power className="h-3.5 w-3.5" />
+                                )}
+                                {isBoosterActive ? "Đang bật" : "Kích hoạt"}
                               </Button>
-                            ))}
+                            )}
+
+                            {isStreakRestore && (
+                              <Button
+                                size="sm"
+                                disabled={isBusy}
+                                onClick={() => handleUseOrToggleItem(item)}
+                                className="h-8 rounded-full px-3.5 text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white gap-1.5"
+                              >
+                                {isBusy ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <RotateCcw className="h-3.5 w-3.5" />
+                                )}
+                                Sử dụng
+                              </Button>
+                            )}
+                          </div>
                         </div>
+                        {meta.hint && (
+                          <p className="text-[11px] text-muted-foreground border-t pt-2">{meta.hint}</p>
+                        )}
                       </CardContent>
                     </Card>
                   </motion.div>
@@ -562,7 +732,7 @@ export function StoreView() {
         </TabsContent>
       </Tabs>
 
-      {/* Purchase Confirmation Dialog: Phóng to showcase ảnh sắc nét, không che hình */}
+      {/* Purchase Confirmation Dialog */}
       <Dialog
         open={confirmItem !== null}
         onOpenChange={() => {
@@ -582,7 +752,6 @@ export function StoreView() {
 
             return (
               <div className="space-y-4">
-                {/* Large unobstructed asset showcase */}
                 <div className="rounded-2xl border bg-muted/40 p-4 flex flex-col items-center gap-3">
                   <div
                     className={`rounded-xl bg-background border flex items-center justify-center overflow-hidden shadow-sm ${
@@ -672,9 +841,89 @@ export function StoreView() {
               }
             >
               {buying ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-              Confirm Purchase
+              {confirmItem?.type === "MYSTERY_BOX" ? "Mở Rương Ngay" : "Confirm Purchase"}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Mystery Box Reveal Dialog */}
+      <Dialog open={mysteryReward !== null} onOpenChange={() => setMysteryReward(null)}>
+        <DialogContent className="sm:max-w-sm text-center" aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle className="flex items-center justify-center gap-2 text-xl">
+              <Sparkles className="h-5 w-5 text-amber-500" />
+              Mở Rương Bí Ẩn
+            </DialogTitle>
+          </DialogHeader>
+          {mysteryReward && (() => {
+            const meta = getTypeMeta(mysteryReward.type);
+            const Icon = meta.icon;
+            const isRare = mysteryReward.rarity === "RARE";
+            return (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.85 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ type: "spring", stiffness: 300, damping: 20 }}
+                className="space-y-4 py-2"
+              >
+                <div
+                  className={`mx-auto w-32 h-32 rounded-2xl border-2 flex items-center justify-center overflow-hidden shadow-lg ${
+                    isRare
+                      ? "border-amber-400 bg-amber-500/10 shadow-amber-500/25"
+                      : "border-primary/30 bg-muted/40"
+                  }`}
+                >
+                  {mysteryReward.image_url ? (
+                    <img
+                      src={optimizeImageUrl(mysteryReward.image_url, { width: 256, aspectRatio: "1:1" })}
+                      alt={mysteryReward.name}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <Icon className={`h-12 w-12 ${isRare ? "text-amber-500" : "text-primary"}`} />
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <span
+                    className={`inline-block text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${
+                      isRare
+                        ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/35"
+                        : meta.badgeClass
+                    }`}
+                  >
+                    {isRare ? "Vật phẩm Hiếm" : "Booster"}
+                  </span>
+                  <h3 className="text-lg font-bold">{mysteryReward.name}</h3>
+                  {mysteryReward.description && (
+                    <p className="text-xs text-muted-foreground">{mysteryReward.description}</p>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-center gap-2 pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setMysteryReward(null)}
+                  >
+                    Đóng
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      setMysteryReward(null);
+                      setActiveMainTab("inventory");
+                      setActiveInventoryCategory("boosters");
+                    }}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                  >
+                    Xem trong My Items
+                  </Button>
+                </div>
+              </motion.div>
+            );
+          })()}
         </DialogContent>
       </Dialog>
     </div>

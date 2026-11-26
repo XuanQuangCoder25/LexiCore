@@ -1,11 +1,6 @@
 import { pool } from '../config/mysql';
 import { updateAchievementProgress, setAchievementProgress, updateGoalProgress } from '../modules/gamification/gamification-repository';
-import { getTierLimit, getUserTier, getVNDateKey } from './tierLimits';
-
-function getVNDateString(): string {
-    const key = getVNDateKey(); // YYYYMMDD theo múi giờ UTC+7
-    return `${key.slice(0, 4)}-${key.slice(4, 6)}-${key.slice(6, 8)}`;
-}
+import { getTierLimit, getUserTier, getVNDateString } from './tierLimits';
 
 function parseIsoDateToUtcMs(dateStr: string): number {
     const [year, month, day] = dateStr.split('-').map(Number);
@@ -55,19 +50,28 @@ export const updateStreak = async (userId: string): Promise<void> => {
                     `SELECT ui.id, ui.quantity
                      FROM user_items ui
                      JOIN items i ON ui.item_id = i.id
-                     WHERE ui.user_id = ? AND i.type = 'STREAK_FREEZE' AND ui.is_active = true`,
+                     WHERE ui.user_id = ? AND i.type = 'STREAK_FREEZE' AND ui.is_active = TRUE AND ui.quantity > 0
+                     LIMIT 1`,
                     [userId]
                 );
                 const freezeItem = (itemRows as any[])[0];
 
-                if (freezeItem && freezeItem.quantity >= daysMissed) {
-                    const newQuantity = freezeItem.quantity - daysMissed;
-                    if (newQuantity > 0) {
-                        await pool.execute(`UPDATE user_items SET quantity = ? WHERE id = ?`, [newQuantity, freezeItem.id]);
+                // Chỉ tự động đóng băng nếu user đang bật Streak Freeze VÀ số lượng đủ bù số ngày nghỉ.
+                // Nếu nghỉ quá dài (ví dụ cả tháng > số freeze đang có), KHÔNG trừ oan Streak Freeze;
+                // lưu lại previous_streak để user có thể dùng 1 Bình Khôi Phục Chuỗi (STREAK_RESTORE).
+                if (freezeItem && Number(freezeItem.quantity) >= daysMissed) {
+                    const [updRes]: any = await pool.execute(
+                        `UPDATE user_items SET quantity = quantity - ? WHERE id = ? AND quantity >= ?`,
+                        [daysMissed, freezeItem.id, daysMissed]
+                    );
+                    if (updRes?.affectedRows > 0) {
+                        await pool.execute(`DELETE FROM user_items WHERE id = ? AND quantity <= 0`, [freezeItem.id]);
+                        const current = Number(wallet.current_streak || 0);
+                        newStreak = current > 0 ? current + 1 : 1;
                     } else {
-                        await pool.execute(`DELETE FROM user_items WHERE id = ?`, [freezeItem.id]);
+                        newStreak = 1;
+                        newPreviousStreak = Number(wallet.current_streak || 0);
                     }
-                    newStreak = Number(wallet.current_streak || 0) + 1;
                 } else {
                     newStreak = 1;
                     newPreviousStreak = Number(wallet.current_streak || 0);

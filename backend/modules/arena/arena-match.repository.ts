@@ -31,6 +31,7 @@ export interface PlayerFinalStats {
     progression: RankProgressionResult;
     winStreak: number;
     rewards?: { coins: number; exp: number; wasDoubleReward?: boolean };
+    consumedBoosters?: string[];
 }
 
 export type ArenaMatchType = 'RANK' | 'NORMAL' | 'FRIENDLY';
@@ -194,6 +195,64 @@ export async function getPlayersWallets(
     }
 
     return map;
+}
+
+export type ArenaBoosterType = 'EXP_BOOSTER' | 'RANK_BOOST' | 'RANK_SHIELD';
+
+export async function getPlayersArmedArenaBoosters(
+    player1Id: string,
+    player2Id: string
+): Promise<Map<string, Set<ArenaBoosterType>>> {
+    const result = new Map<string, Set<ArenaBoosterType>>([
+        [player1Id, new Set()],
+        [player2Id, new Set()],
+    ]);
+
+    try {
+        const [rows] = await pool.execute(
+            `SELECT ui.user_id, i.type
+             FROM user_items ui
+             JOIN items i ON ui.item_id = i.id
+             WHERE ui.user_id IN (?, ?)
+               AND ui.is_active = TRUE
+               AND ui.quantity > 0
+               AND i.type IN ('EXP_BOOSTER', 'RANK_BOOST', 'RANK_SHIELD')`,
+            [player1Id, player2Id]
+        );
+        for (const r of rows as any[]) {
+            const set = result.get(r.user_id);
+            if (set) set.add(r.type as ArenaBoosterType);
+        }
+    } catch (err) {
+        console.warn('[Arena Boosters] Không thể đọc danh sách Booster đang bật:', err);
+    }
+
+    return result;
+}
+
+async function consumePlayerBoosters(conn: any, userId: string, boosterTypes?: string[]) {
+    if (!boosterTypes || boosterTypes.length === 0) return;
+    for (const boosterType of boosterTypes) {
+        await conn.execute(
+            `UPDATE user_items ui
+             JOIN items i ON ui.item_id = i.id
+             SET ui.quantity = ui.quantity - 1,
+                 ui.is_active = FALSE
+             WHERE ui.user_id = ?
+               AND i.type = ?
+               AND ui.is_active = TRUE
+               AND ui.quantity > 0`,
+            [userId, boosterType]
+        );
+        await conn.execute(
+            `DELETE ui FROM user_items ui
+             JOIN items i ON ui.item_id = i.id
+             WHERE ui.user_id = ?
+               AND i.type = ?
+               AND ui.quantity <= 0`,
+            [userId, boosterType]
+        );
+    }
 }
 
 // ─── Thực thi Transaction lưu toàn bộ dữ liệu ván đấu vào MySQL ──────────
@@ -557,6 +616,10 @@ export async function saveMatchTransaction(params: SaveMatchTransactionParams): 
                 flatValues
             );
         }
+
+        // Trừ các Booster đã kích hoạt và thực sự phát huy tác dụng trong trận đấu (1 item = 1 trận)
+        await consumePlayerBoosters(connection, player1Id, p1.consumedBoosters);
+        await consumePlayerBoosters(connection, player2Id, p2.consumedBoosters);
 
         // Commit transaction thành công
         await connection.commit();
