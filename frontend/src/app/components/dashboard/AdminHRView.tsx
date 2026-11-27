@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
+import { Tabs, TabsContent } from "../ui/tabs";
+import { SegmentedTabBar } from "../ui/segmented-tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
@@ -23,6 +24,8 @@ import {
   AlertOctagon,
   Bell,
   Award,
+  UserCheck,
+  GraduationCap,
 } from "lucide-react";
 import { toast } from "sonner";
 import { optimizeAvatarUrl } from "../../services/arena-service";
@@ -269,11 +272,26 @@ export function AdminHRView() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList className="bg-muted">
-          <TabsTrigger value="all">Tất cả</TabsTrigger>
-          <TabsTrigger value="users">Người dùng</TabsTrigger>
-          <TabsTrigger value="creators">Creators</TabsTrigger>
-        </TabsList>
+        <SegmentedTabBar
+          layoutId="admin-hr-tabs-pill"
+          value={activeTab}
+          onChange={setActiveTab}
+          tabs={[
+            { value: "all", label: "Tất cả", icon: Users, badge: users.length },
+            {
+              value: "users",
+              label: "Người dùng",
+              icon: UserCheck,
+              badge: users.filter((u) => u.role === "USER").length,
+            },
+            {
+              value: "creators",
+              label: "Creators",
+              icon: GraduationCap,
+              badge: users.filter((u) => u.role === "CONTENT_CREATOR").length,
+            },
+          ]}
+        />
 
         <TabsContent value={activeTab} className="bg-card border rounded-xl shadow-sm overflow-hidden">
           {filteredUsers.length === 0 ? (

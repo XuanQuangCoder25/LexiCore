@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
+import { Tabs, TabsContent } from "../ui/tabs";
+import { SegmentedTabBar } from "../ui/segmented-tabs";
 import { Progress } from "../ui/progress";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
@@ -106,6 +107,7 @@ interface CollectionItem {
 }
 
 export function AchievementsView() {
+  const [activeTab, setActiveTab] = useState<'quests' | 'achievements' | 'collections' | 'leaderboard'>('quests');
   const [quests, setQuests] = useState<Quest[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -355,13 +357,47 @@ export function AchievementsView() {
       </div>
 
       {/* Main Content Tabs */}
-      <Tabs defaultValue="quests" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-4">
-          <TabsTrigger value="quests">Quests</TabsTrigger>
-          <TabsTrigger value="achievements">Achievements</TabsTrigger>
-          <TabsTrigger value="collections">Collections</TabsTrigger>
-          <TabsTrigger value="leaderboard">Leaderboard</TabsTrigger>
-        </TabsList>
+      <Tabs
+        value={activeTab}
+        onValueChange={(val) => setActiveTab(val as typeof activeTab)}
+        className="space-y-6"
+      >
+        <SegmentedTabBar
+          layoutId="achievements-hub-tabs-pill"
+          value={activeTab}
+          onChange={setActiveTab}
+          tabs={[
+            {
+              value: 'quests',
+              label: 'Quests',
+              icon: Target,
+              badge: quests.length > 0
+                ? `${quests.filter((q) => q.is_claimed === 1).length}/${quests.length}`
+                : undefined,
+            },
+            {
+              value: 'achievements',
+              label: 'Achievements',
+              icon: Trophy,
+              badge: achievements.length > 0
+                ? `${achievements.filter((a) => a.is_unlocked === 1).length}/${achievements.length}`
+                : undefined,
+            },
+            {
+              value: 'collections',
+              label: 'Collections',
+              icon: BookImage,
+              badge: collections.length > 0
+                ? `${collections.filter((c) => c.is_unlocked === 1).length}/${collections.length}`
+                : undefined,
+            },
+            {
+              value: 'leaderboard',
+              label: 'Leaderboard',
+              icon: Crown,
+            },
+          ]}
+        />
 
         {/* Quests Tab */}
         <TabsContent value="quests" className="space-y-6">

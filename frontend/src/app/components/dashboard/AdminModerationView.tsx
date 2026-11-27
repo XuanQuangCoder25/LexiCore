@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
+import { Tabs, TabsContent } from "../ui/tabs";
+import { SegmentedTabBar } from "../ui/segmented-tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
@@ -119,18 +120,33 @@ export function AdminModerationView() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList className="bg-muted">
-          <TabsTrigger value="pending" className="relative">
-            Đơn chờ duyệt
-            {pendingApps.length > 0 && (
-              <span className="ml-2 bg-primary text-primary-foreground text-[10px] font-bold px-1.5 py-0.5 rounded-full">
-                {pendingApps.length}
-              </span>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="processed">Lịch sử xử lý</TabsTrigger>
-          <TabsTrigger value="reports">Báo cáo vi phạm</TabsTrigger>
-        </TabsList>
+        <SegmentedTabBar
+          layoutId="admin-moderation-tabs-pill"
+          value={activeTab}
+          onChange={setActiveTab}
+          tabs={[
+            {
+              value: "pending",
+              label: "Đơn chờ duyệt",
+              icon: Clock,
+              badge: pendingApps.length > 0 ? pendingApps.length : undefined,
+              badgeClassName: pendingApps.length > 0
+                ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
+                : undefined,
+            },
+            {
+              value: "processed",
+              label: "Lịch sử xử lý",
+              icon: CheckCircle2,
+              badge: processedApps.length > 0 ? processedApps.length : undefined,
+            },
+            {
+              value: "reports",
+              label: "Báo cáo vi phạm",
+              icon: MessageSquareWarning,
+            },
+          ]}
+        />
 
         <TabsContent value="pending" className="bg-card border rounded-xl shadow-sm overflow-hidden">
           {pendingApps.length === 0 ? (

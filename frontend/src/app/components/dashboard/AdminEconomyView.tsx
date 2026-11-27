@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
+import { Tabs, TabsContent } from "../ui/tabs";
+import { SegmentedTabBar, UnderlineTabBar } from "../ui/segmented-tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
 import { Switch } from "../ui/switch";
@@ -610,20 +611,17 @@ export function AdminView() {
       )}
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList className="bg-muted">
-          <TabsTrigger value="items">
-            <Store className="w-4 h-4 mr-1.5" /> Cửa hàng
-          </TabsTrigger>
-          <TabsTrigger value="collections">
-            <BookImage className="w-4 h-4 mr-1.5" /> Bộ sưu tập
-          </TabsTrigger>
-          <TabsTrigger value="quests">
-            <Target className="w-4 h-4 mr-1.5" /> Nhiệm vụ
-          </TabsTrigger>
-          <TabsTrigger value="achievements">
-            <Trophy className="w-4 h-4 mr-1.5" /> Thành tựu
-          </TabsTrigger>
-        </TabsList>
+        <SegmentedTabBar
+          layoutId="admin-economy-main-tabs"
+          value={activeTab}
+          onChange={setActiveTab}
+          tabs={[
+            { value: "items", label: "Cửa hàng", icon: Store, badge: items.length },
+            { value: "collections", label: "Bộ sưu tập", icon: BookImage, badge: collections.length },
+            { value: "quests", label: "Nhiệm vụ", icon: Target, badge: goals.length },
+            { value: "achievements", label: "Thành tựu", icon: Trophy, badge: achievements.length },
+          ]}
+        />
 
         {/* ── STORE ITEMS TAB ── */}
         <TabsContent value="items">
@@ -762,12 +760,18 @@ export function AdminView() {
 
         <TabsContent value="quests" className="bg-card border rounded-xl shadow-sm p-6">
           <Tabs value={goalTab} onValueChange={setGoalTab} className="w-full">
-            <div className="flex items-center justify-between mb-6">
-              <TabsList>
-                <TabsTrigger value="DAILY">Hàng ngày</TabsTrigger>
-                <TabsTrigger value="WEEKLY">Hàng tuần</TabsTrigger>
-              </TabsList>
-              <Button onClick={() => setIsCreatingGoal(true)}>Thêm Nhiệm Vụ</Button>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b mb-6">
+              <UnderlineTabBar
+                layoutId="admin-economy-goal-subtabs"
+                value={goalTab}
+                onChange={setGoalTab}
+                className="border-b-0"
+                tabs={[
+                  { value: "DAILY", label: "Hàng ngày" },
+                  { value: "WEEKLY", label: "Hàng tuần" },
+                ]}
+              />
+              <Button size="sm" className="mb-1.5" onClick={() => setIsCreatingGoal(true)}>Thêm Nhiệm Vụ</Button>
             </div>
 
             {(["DAILY", "WEEKLY"] as const).map(type => (
@@ -826,14 +830,20 @@ export function AdminView() {
 
         <TabsContent value="achievements" className="bg-card border rounded-xl shadow-sm p-6">
           <Tabs value={achieveTab} onValueChange={setAchieveTab} className="w-full">
-            <div className="flex items-center justify-between mb-6">
-              <TabsList>
-                <TabsTrigger value="LEARNING">Học tập</TabsTrigger>
-                <TabsTrigger value="STREAK">Chuỗi ngày</TabsTrigger>
-                <TabsTrigger value="PVP">Thách đấu</TabsTrigger>
-                <TabsTrigger value="COLLECTION">Bộ sưu tập</TabsTrigger>
-              </TabsList>
-              <Button onClick={() => setIsCreatingAchieve(true)}>Thêm Thành Tựu</Button>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b mb-6">
+              <UnderlineTabBar
+                layoutId="admin-economy-achieve-subtabs"
+                value={achieveTab}
+                onChange={setAchieveTab}
+                className="border-b-0"
+                tabs={[
+                  { value: "LEARNING", label: "Học tập" },
+                  { value: "STREAK", label: "Chuỗi ngày" },
+                  { value: "PVP", label: "Thách đấu" },
+                  { value: "COLLECTION", label: "Bộ sưu tập" },
+                ]}
+              />
+              <Button size="sm" className="mb-1.5" onClick={() => setIsCreatingAchieve(true)}>Thêm Thành Tựu</Button>
             </div>
 
             {(["LEARNING", "STREAK", "PVP", "COLLECTION"] as const).map(cat => (

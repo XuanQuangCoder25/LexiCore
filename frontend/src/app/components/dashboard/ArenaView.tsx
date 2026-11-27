@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Swords, History, Trophy, BarChart2 } from 'lucide-react';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
+import { Tabs, TabsContent } from '../ui/tabs';
+import { SegmentedTabBar } from '../ui/segmented-tabs';
 import { ArenaHub } from './arena/ArenaHub';
 import { ArenaHistory } from './arena/ArenaHistory';
 import { ArenaLeaderboard } from './arena/ArenaLeaderboard';
@@ -286,24 +287,46 @@ export function ArenaView({ initialPendingMatch, onClearPendingMatch, initialTab
             onValueChange={(val) => setActiveTab(val as ArenaTab)}
             className="w-full"
           >
-            <TabsList className="grid grid-cols-2 h-auto sm:h-10 sm:inline-flex sm:w-fit bg-muted/70 p-1 gap-1">
-              <TabsTrigger value="hub" className="flex items-center gap-2 px-3 sm:px-4 text-xs md:text-sm">
-                <Swords className="h-4 w-4 shrink-0" />
-                <span>Đấu Trường</span>
-              </TabsTrigger>
-              <TabsTrigger value="history" className="flex items-center gap-2 px-3 sm:px-4 text-xs md:text-sm">
-                <History className="h-4 w-4 shrink-0" />
-                <span>Lịch sử đấu</span>
-              </TabsTrigger>
-              <TabsTrigger value="leaderboard" className="flex items-center gap-2 px-3 sm:px-4 text-xs md:text-sm">
-                <Trophy className="h-4 w-4 shrink-0" />
-                <span>Bảng xếp hạng</span>
-              </TabsTrigger>
-              <TabsTrigger value="analytics" className="flex items-center gap-2 px-3 sm:px-4 text-xs md:text-sm">
-                <BarChart2 className="h-4 w-4 shrink-0" />
-                <span>Năng lực</span>
-              </TabsTrigger>
-            </TabsList>
+            <SegmentedTabBar
+              variant="arena"
+              layoutId="arena-main-tabs-pill"
+              value={activeTab}
+              onChange={setActiveTab}
+              tabs={[
+                {
+                  value: 'hub',
+                  label: 'Đấu Trường',
+                  icon: Swords,
+                  iconClassName: 'text-rose-500',
+                  activeTextClassName: 'text-rose-600 dark:text-rose-400',
+                  activePillClassName: 'border-rose-500/30 ring-rose-500/10',
+                },
+                {
+                  value: 'history',
+                  label: 'Lịch sử đấu',
+                  icon: History,
+                  iconClassName: 'text-sky-500',
+                  activeTextClassName: 'text-sky-600 dark:text-sky-400',
+                  activePillClassName: 'border-sky-500/30 ring-sky-500/10',
+                },
+                {
+                  value: 'leaderboard',
+                  label: 'Bảng xếp hạng',
+                  icon: Trophy,
+                  iconClassName: 'text-amber-500',
+                  activeTextClassName: 'text-amber-600 dark:text-amber-400',
+                  activePillClassName: 'border-amber-500/35 ring-amber-500/15',
+                },
+                {
+                  value: 'analytics',
+                  label: 'Năng lực',
+                  icon: BarChart2,
+                  iconClassName: 'text-violet-500',
+                  activeTextClassName: 'text-violet-600 dark:text-violet-400',
+                  activePillClassName: 'border-violet-500/30 ring-violet-500/10',
+                },
+              ]}
+            />
 
             {/* Tab 1: Đấu Trường (Hub) */}
             <TabsContent value="hub" className="mt-6">

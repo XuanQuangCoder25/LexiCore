@@ -4,7 +4,8 @@ import confetti from "canvas-confetti";
 import { Card, CardContent } from "../ui/card";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "../ui/dialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
+import { Tabs, TabsContent } from "../ui/tabs";
+import { SegmentedTabBar, UnderlineTabBar } from "../ui/segmented-tabs";
 import { Separator } from "../ui/separator";
 import {
   CircleDollarSign,
@@ -178,44 +179,10 @@ function getTypeMeta(type: string) {
   );
 }
 
-function CategoryUnderlineTabs({
-  value,
-  onChange,
-  layoutId,
-}: {
-  value: string;
-  onChange: (next: string) => void;
-  layoutId: string;
-}) {
-  return (
-    <div className="flex items-center gap-1 border-b overflow-x-auto">
-      {CATEGORIES.map((cat) => {
-        const isSelected = value === cat.value;
-        return (
-          <button
-            key={cat.value}
-            type="button"
-            onClick={() => onChange(cat.value)}
-            className={`relative px-4 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors ${
-              isSelected
-                ? "text-primary"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {cat.label}
-            {isSelected && (
-              <motion.span
-                layoutId={layoutId}
-                className="absolute bottom-0 inset-x-2 h-0.5 rounded-full bg-primary"
-                transition={{ type: "spring", stiffness: 420, damping: 32 }}
-              />
-            )}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
+const CATEGORY_TABS = CATEGORIES.map((cat) => ({
+  value: cat.value,
+  label: cat.label,
+}));
 
 export interface StoreViewProps {
   initialMainTab?: "store" | "inventory";
@@ -433,10 +400,22 @@ export function StoreView({
 
   return (
     <div className="space-y-6">
-      {/* Header gọn gàng (số dư Coin & Kim cương đã hiển thị trên Header chính toàn cục) */}
-      <div>
-        <h1 className="text-3xl font-bold">Reward Store</h1>
-        <p className="text-muted-foreground">Spend your earned coins and diamonds on exclusive items</p>
+      {/* Header gọn gàng + Switcher đặt bên phải phân tách rõ tầng Cha / Con */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold">Reward Store</h1>
+          <p className="text-muted-foreground">Spend your earned coins and diamonds on exclusive items</p>
+        </div>
+        <SegmentedTabBar
+          variant="header"
+          layoutId="store-main-tabs-pill"
+          value={activeMainTab}
+          onChange={setActiveMainTab}
+          tabs={[
+            { value: "store", label: "Store", icon: Store },
+            { value: "inventory", label: "My Items", icon: ShoppingBag, badge: inventory.length },
+          ]}
+        />
       </div>
 
       <AnimatePresence>
@@ -478,20 +457,10 @@ export function StoreView({
         value={activeMainTab}
         onValueChange={(val) => setActiveMainTab(val as "store" | "inventory")}
       >
-        <TabsList>
-          <TabsTrigger value="store">
-            <Store className="h-4 w-4 mr-2" />
-            Store
-          </TabsTrigger>
-          <TabsTrigger value="inventory">
-            <ShoppingBag className="h-4 w-4 mr-2" />
-            My Items ({inventory.length})
-          </TabsTrigger>
-        </TabsList>
-
         {/* STORE TAB */}
-        <TabsContent value="store" className="space-y-5 mt-4">
-          <CategoryUnderlineTabs
+        <TabsContent value="store" className="space-y-5 mt-0">
+          <UnderlineTabBar
+            tabs={CATEGORY_TABS}
             value={activeCategory}
             onChange={setActiveCategory}
             layoutId="store-category-underline"
@@ -642,8 +611,9 @@ export function StoreView({
         </TabsContent>
 
         {/* INVENTORY TAB */}
-        <TabsContent value="inventory" className="space-y-5 mt-4">
-          <CategoryUnderlineTabs
+        <TabsContent value="inventory" className="space-y-5 mt-0">
+          <UnderlineTabBar
+            tabs={CATEGORY_TABS}
             value={activeInventoryCategory}
             onChange={setActiveInventoryCategory}
             layoutId="inventory-category-underline"

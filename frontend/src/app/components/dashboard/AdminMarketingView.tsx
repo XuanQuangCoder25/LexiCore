@@ -28,6 +28,7 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
 import { Badge } from "../ui/badge";
+import { SegmentedTabBar } from "../ui/segmented-tabs";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -746,57 +747,44 @@ export function AdminMarketingView() {
       </div>
 
       {/* Tabs Switcher */}
-      <div className="flex bg-muted/60 p-1.5 rounded-xl gap-1 overflow-x-auto">
-        <button
-          onClick={() => setActiveTab("rewards")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all shrink-0 ${
-            activeTab === "rewards" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <Gift className="h-4 w-4 text-emerald-500" />
-          <span>Quà tặng sự kiện</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab("subscriptions")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all shrink-0 ${
-            activeTab === "subscriptions" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <Crown className="h-4 w-4 text-amber-500" />
-          <span>Gói Hội viên sự kiện</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab("sales")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all shrink-0 ${
-            activeTab === "sales" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <Percent className="h-4 w-4 text-rose-500" />
-          <span>Giảm giá các gói (21 gói)</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab("maintenance")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all shrink-0 ${
-            activeTab === "maintenance" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <ShieldAlert className="h-4 w-4 text-sky-500" />
-          <span>Bảo trì & Gửi Email</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab("announcements")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all shrink-0 ${
-            activeTab === "announcements" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <Megaphone className="h-4 w-4 text-indigo-500" />
-          <span>Thông báo Gói</span>
-        </button>
-      </div>
+      <SegmentedTabBar
+        layoutId="admin-marketing-tabs-pill"
+        value={activeTab}
+        onChange={setActiveTab}
+        minTabWidthClassName="flex-1 min-w-[155px] py-2.5 px-3"
+        tabs={[
+          {
+            value: "rewards",
+            label: "Quà tặng sự kiện",
+            icon: Gift,
+            iconClassName: "text-emerald-500",
+          },
+          {
+            value: "subscriptions",
+            label: "Gói Hội viên sự kiện",
+            icon: Crown,
+            iconClassName: "text-amber-500",
+          },
+          {
+            value: "sales",
+            label: "Giảm giá các gói (21 gói)",
+            icon: Percent,
+            iconClassName: "text-rose-500",
+          },
+          {
+            value: "maintenance",
+            label: "Bảo trì & Gửi Email",
+            icon: ShieldAlert,
+            iconClassName: "text-sky-500",
+          },
+          {
+            value: "announcements",
+            label: "Thông báo Gói",
+            icon: Megaphone,
+            iconClassName: "text-indigo-500",
+          },
+        ]}
+      />
 
       {/* ============================================================ */}
       {/* TAB 1: REWARD CAMPAIGNS                                       */}
