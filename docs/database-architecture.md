@@ -52,9 +52,9 @@ schema.sql
 
 | Tên bảng | Khóa chính | Mục đích sử dụng | Ràng buộc quan trọng |
 | :--- | :--- | :--- | :--- |
-| **`wallets`** | `user_id` (VARCHAR 36) | Quản lý toàn bộ tài sản của học viên: số dư `coin_balance`, `diamond_balance`, số dư ví thực `vnd_balance`, kinh nghiệm `exp`, cấp độ `level`, điểm `rank_point`, chuỗi học `current_streak`, và thống kê Arena. | Quan hệ 1-1 với `users`, `ON DELETE CASCADE` |
+| **`wallets`** | `user_id` (VARCHAR 36) | Quản lý toàn bộ tài sản của học viên: số dư `coin_balance`, `diamond_balance`, số dư ví thực `vnd_balance`, kinh nghiệm `exp`, cấp độ `level`, điểm `rank_point`, chuỗi học (`current_streak`, `longest_streak`, `last_study_date`, `previous_streak`, `streak_broken_at` cho cửa sổ khôi phục 48h), và thống kê Arena. | Quan hệ 1-1 với `users`, `ON DELETE CASCADE` |
 | **`billing_transactions`**| `id` (VARCHAR 36) | Lịch sử biến động tài sản ảo (nhận thưởng nhiệm vụ, mua vật phẩm, thưởng thăng cấp) kèm `metadata` dạng JSON. | `user_id` FK, `ON DELETE CASCADE` |
-| **`items`** | `id` (VARCHAR 36) | Danh mục vật phẩm trong Cửa hàng: Avatar, Ảnh bìa, Băng bảo vệ streak (`STREAK_FREEZE`), giá bán và cấp độ yêu cầu mở khóa. | `collection_id` FK, `ON DELETE SET NULL` |
+| **`items`** | `id` (VARCHAR 36) | Danh mục vật phẩm trong Cửa hàng (`type` ENUM 9 loại: `AVATAR`, `COVER_PHOTO`, `STREAK_FREEZE`, `STREAK_RESTORE`, `EXP_BOOSTER`, `COIN_BOOSTER`, `RANK_BOOST`, `RANK_SHIELD`, `MYSTERY_BOX`), loại tiền tệ (`COIN`/`DIAMOND`), giá bán và cấp độ yêu cầu mở khóa. | `collection_id` FK, `ON DELETE SET NULL` |
 | **`user_items`** | `id` (VARCHAR 36) | Kho đồ cá nhân (Inventory), lưu danh sách vật phẩm người dùng đã mua và trạng thái đang trang bị (`is_active`). | `UNIQUE KEY (user_id, item_id)` |
 | **`achievement_definitions`** | `id` (VARCHAR 36) | Định nghĩa các mốc danh hiệu thành tựu, chỉ số mục tiêu (`target_value`), khóa đo lường (`metric_key`) và phần thưởng. | Danh mục hệ thống |
 | **`user_achievements`** | `id` (VARCHAR 36) | Theo dõi tiến độ tích lũy thành tựu của từng học viên và thời điểm mở khóa. | `UNIQUE KEY (user_id, achievement_id)` |
@@ -91,6 +91,7 @@ schema.sql
 | :--- | :--- | :--- | :--- |
 | `arena:daily_rank:{userId}:{YYYYMMDD}` | String (Counter) | 25 giờ | Đếm số trận leo Rank đã chơi trong ngày của tài khoản `FREE`. Chặn vào queue khi đạt 10 trận/ngày. Múi giờ UTC+7. |
 | `arena:daily_x2:{userId}:{YYYYMMDD}` | String (Counter) | 25 giờ | Đếm số trận đã nhận x2 Coin & EXP trong ngày (STARTER: 3, PRO: 5, ELITE: 10). Múi giờ UTC+7. |
+| `store:mystery_box:daily:{userId}:{YYYYMMDD}` | String (`1`) | 25 giờ | Đánh dấu người dùng đã mở `MYSTERY_BOX` trong ngày (`UTC+7`); kết hợp kiểm tra transaction trong MySQL để chặn mở vượt hạn 1 lần/ngày. |
 | `pronunciation:daily_count:{userId}:{YYYYMMDD}` | String (Counter) | 25 giờ | Đếm số câu luyện phát âm AI Whisper đã sử dụng trong ngày theo tier (`FREE`: 5, `STARTER`: 25, `PRO`: 60, `ELITE`: 120). Múi giờ UTC+7. |
 | `arena:queue:{rankGroup}` | List / Set | 60 giây | Hàng đợi ghép trận thời gian thực theo nhóm Rank tương đồng. |
 | `arena:room:{roomId}` | Hash / JSON | 600 giây | Lưu trạng thái ván đấu trực tiếp, danh sách 25 câu hỏi và tiến trình thi đấu. |
@@ -175,5 +176,5 @@ schema.sql
 ## 4. QUẢN TRỊ LƯỢC ĐỒ DỮ LIỆU & NGUỒN CHÂN LÝ DUY NHẤT (SINGLE SOURCE OF TRUTH)
 
 - **Tập trung nguồn chân lý (Single Source of Truth):** Toàn bộ cấu trúc cơ sở dữ liệu của hệ thống LexiCore được quản lý tập trung và chuẩn hóa 100% tại tệp [backend/database/schema.sql](file:///e:/Downloads/LexiCore/backend/database/schema.sql). Đây là bản thiết kế chuẩn xác nhất phản ánh đầy đủ cấu trúc dữ liệu đang vận hành trên môi trường thực tế (Aiven MySQL). Mọi định nghĩa bảng, kiểu dữ liệu ENUM, chỉ mục Index và ràng buộc khóa ngoại ACID đều được đồng bộ tại đây.
-- Toàn bộ các script migration và seed một lần trước đây đã được hợp nhất hoàn chỉnh vào `backend/database/schema.sql` và dọn sạch khỏi thư mục `backend/database/` để tránh dư thừa và sai lệch cấu trúc.
+- Các bản nâng cấp schema gia tăng cho môi trường DB đang chạy (như mở rộng `items.type` ENUM 9 loại vật phẩm & bổ sung cột `wallets.streak_broken_at` kèm seed Booster mẫu) được cung cấp riêng trong [backend/database/upgrade_store_boosters.sql](file:///e:/Downloads/LexiCore/backend/database/upgrade_store_boosters.sql) theo dạng idempotent (an toàn khi chạy lại trên DataGrip).
 

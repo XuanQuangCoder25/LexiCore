@@ -106,3 +106,35 @@ Toàn bộ hệ màu Light và Dark của LexiCore đều xoay quanh 4 sắc đ�
 - **Quy chuẩn Icon:** Dùng thống nhất bộ **Lucide React** (`lucide-react`), kích thước `h-4 w-4` trong nút/banner, `h-7 w-7` đến `h-8 w-8` trong badge tiêu điểm; tránh chèn icon trang trí thuần túy (như `Sparkles`) cạnh văn bản phụ khi khối trung tâm đã đủ điểm nhấn thị giác.
 
 ---
+
+## 7. Kiến trúc Tab & Phân cấp Điều hướng ([segmented-tabs.tsx](../frontend/src/app/components/ui/segmented-tabs.tsx))
+
+Để tránh cảm giác rời rạc hoặc dồn tab về một phía, hệ thống chuẩn hóa thanh chuyển tab bằng hiệu ứng pill lò xo (`motion.span layoutId`) chia làm 2 tầng:
+
+| Tầng & Component | Biến thể (`variant`) | Quy chuẩn hiển thị | Trang áp dụng |
+|---|---|---|---|
+| **Tầng 1 — Tab chính (`SegmentedTabBar`)** | `profile` *(mặc định)* | Khay bo `rounded-xl border bg-card/60 p-1.5`, các nút `flex-1` giàn đều toàn chiều ngang, icon + badge số đếm | [ProfileView.tsx](../frontend/src/app/components/dashboard/ProfileView.tsx), [AdminHRView.tsx](../frontend/src/app/components/dashboard/AdminHRView.tsx), [AdminEconomyView.tsx](../frontend/src/app/components/dashboard/AdminEconomyView.tsx), [AdminModerationView.tsx](../frontend/src/app/components/dashboard/AdminModerationView.tsx), [AdminMarketingView.tsx](../frontend/src/app/components/dashboard/AdminMarketingView.tsx), [AchievementsView.tsx](../frontend/src/app/components/dashboard/AchievementsView.tsx) |
+| | `arena` | Khung đấu trường `rounded-2xl bg-muted/50`, pill active nhấn sắc độ theo chủ đề từng tab (`rose` Đấu trường, `sky` Lịch sử, `amber` BXH, `violet` Năng lực) | [ArenaView.tsx](../frontend/src/app/components/dashboard/ArenaView.tsx) |
+| | `header` | Pill gọn đặt ngang hàng bên phải tiêu đề `Reward Store`, tránh đè tầng với thanh lọc danh mục phía dưới | [StoreView.tsx](../frontend/src/app/components/dashboard/StoreView.tsx) |
+| **Tầng 2 — Tab con (`UnderlineTabBar`)** | Gạch chân trượt ngang | Nền trong suốt, viền đáy liên tục với thanh gạch chân `h-0.5 rounded-full bg-primary` trượt theo `layoutId` | Bộ lọc danh mục `All / Avatar / Cover / Boosters` ở Store & AdminEconomy; tab con Nhiệm vụ & Thành tựu trong [AdminEconomyView.tsx](../frontend/src/app/components/dashboard/AdminEconomyView.tsx) |
+
+---
+
+## 8. Thiết kế Chuyên biệt theo Phân hệ & Chuẩn Tài sản Vật phẩm
+
+### 8.1 Chuẩn màu Phân loại Vật phẩm & Tiền tệ ([itemTypeMeta.ts](../frontend/src/app/utils/itemTypeMeta.ts))
+Toàn bộ 9 loại vật phẩm (`items.type`) dùng chung 1 bảng metadata (icon + màu badge + nhãn) giữa [StoreView.tsx](../frontend/src/app/components/dashboard/StoreView.tsx) và [AdminEconomyView.tsx](../frontend/src/app/components/dashboard/AdminEconomyView.tsx):
+- **Trang trí:** `AVATAR` (`sky`), `COVER_PHOTO` (`violet`).
+- **Boosters & Rương:** `STREAK_FREEZE` (`cyan`), `STREAK_RESTORE` (`rose`), `EXP_BOOSTER` (`indigo`), `COIN_BOOSTER` (`emerald`), `RANK_BOOST` (`amber`), `RANK_SHIELD` (`blue`), `MYSTERY_BOX` (`fuchsia`).
+- **Quy tắc hiển thị giá:** Mỗi vật phẩm chỉ hiển thị **1 loại tiền tệ** đang định giá (ẩn loại giá `0`): dùng icon `CircleDollarSign` sắc `emerald` cho **LexiCoin** và `Gem` sắc `fuchsia` cho **Kim cương** (không dùng chữ `"xu"` thô).
+- **Quy tắc khung ảnh & Cloudinary (`optimizeImageUrl`):** Không tự đoán tỉ lệ sau khi đã tải ảnh. Khung thumbnail và Modal chi tiết phải khóa tỉ lệ theo `type` ngay từ đầu: `COVER_PHOTO` dùng `16:9` (`aspect-video`, `object-cover`); `AVATAR` dùng khung tròn `1:1` (`rounded-full`, `object-cover`); nhóm Boosters dùng khung vuông `1:1` (`object-contain`).
+
+### 8.2 Trạng thái Ngọn lửa Streak & Cảnh báo 48h ([streakHelper.ts](../frontend/src/app/utils/streakHelper.ts))
+- Hiển thị đồng bộ tại Header ([App.tsx](../frontend/src/app/App.tsx)), [ProfileView.tsx](../frontend/src/app/components/dashboard/ProfileView.tsx) và [DashboardHeader.tsx](../frontend/src/app/components/dashboard/DashboardHeader.tsx) theo 5 trạng thái (`LIT` cam rực, `UNLIT` xám nhạt khi hôm nay chưa học, `FROZEN` xanh băng + `Snowflake`, `PROTECTED` vàng `ELITE` + `ShieldCheck`, `BROKEN` xám tắt).
+- Khi chuỗi cũ còn hạn khôi phục **48 giờ** (kể cả khi user đã học lại để chuỗi mới về `1`), hiển thị chip **`Khôi phục {N}d · {thời gian}`** + Popover đếm ngược trên Header và Banner CTA trong Profile cho phép dùng `STREAK_RESTORE` tại chỗ hoặc chuyển thẳng tới Store Boosters.
+
+### 8.3 Hiệu ứng Thị giác trên Shadowing, Profile & Store
+- **Shadowing Studio ([ShadowingVoiceStudio.tsx](../frontend/src/app/components/dashboard/shadowing/ShadowingVoiceStudio.tsx)):** SVG Waveform nhảy theo biên độ micro (`Web Audio API AnalyserNode` + `requestAnimationFrame`), nút thu âm pulse ring, feedback từng từ hiện so le (`stagger`) với gạch chân liền màu rose (`decoration-solid`) + tooltip phiên âm IPA & phát âm mẫu (`speechSynthesis`), và Score badge đếm số `0 → N%`.
+- **Profile ([ProfileMotionWidgets.tsx](../frontend/src/app/components/dashboard/profile/ProfileMotionWidgets.tsx)):** Huy hiệu Rank 3D (`ArenaRankBadge3D`) phát sáng theo bậc rank, thanh tiến trình fill mượt (`AnimatedProgressBar`) và số liệu nhảy mượt (`CountUpNumber`).
+- **Store ([StoreEffects.tsx](../frontend/src/app/components/dashboard/store/StoreEffects.tsx)):** Khung tải `StoreShimmerGrid`, đồng bộ biến động số dư (`AnimatedBalanceNumber`) và hiệu ứng pháo hoa (`canvas-confetti`) khi mua/mở rương/khôi phục chuỗi thành công.
+

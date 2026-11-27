@@ -21,12 +21,14 @@ import {
   CircleDollarSign,
   Gem,
   CheckCircle2,
-  Flame,
-  Zap,
-  TrendingUp,
-  ShieldCheck
 } from "lucide-react";
 import { optimizeImageUrl } from "../../services/arena-service";
+import {
+  ITEM_TYPE_META,
+  STORE_FILTER_CATEGORIES,
+  getItemTypeMeta,
+  type ItemCategoryKey,
+} from "../../utils/itemTypeMeta";
 
 const API_BASE = "";
 
@@ -82,32 +84,14 @@ export interface AdminAchievement {
   is_deleted: boolean | number;
 }
 
-const TYPE_LABELS: Record<string, string> = {
-  STREAK_FREEZE: "Đóng băng chuỗi",
-  STREAK_RESTORE: "Khôi phục chuỗi",
-  EXP_BOOSTER: "Bình x2 EXP",
-  COIN_BOOSTER: "Bình x2 Coin",
-  RANK_BOOST: "Tăng tốc Rank",
-  RANK_SHIELD: "Khiên bảo vệ Rank",
-  MYSTERY_BOX: "Rương bí ẩn",
-  AVATAR: "Avatar",
-  COVER_PHOTO: "Ảnh bìa",
-};
-
-const TYPE_ICONS: Record<string, React.ComponentType<any>> = {
-  STREAK_FREEZE: ShieldCheck,
-  STREAK_RESTORE: Flame,
-  EXP_BOOSTER: Zap,
-  COIN_BOOSTER: CircleDollarSign,
-  RANK_BOOST: TrendingUp,
-  RANK_SHIELD: Shield,
-  MYSTERY_BOX: Package,
-  AVATAR: ImageIcon,
-  COVER_PHOTO: ImageIcon,
-};
+const ITEM_TYPE_OPTIONS = Object.entries(ITEM_TYPE_META).map(([value, meta]) => ({
+  value,
+  label: meta.adminLabel,
+}));
 
 export function AdminView() {
   const [activeTab, setActiveTab] = useState("items");
+  const [itemFilterTab, setItemFilterTab] = useState<ItemCategoryKey>("all");
   const [items, setItems] = useState<AdminItem[]>([]);
   const [collections, setCollections] = useState<AdminCollection[]>([]);
   const [goals, setGoals] = useState<AdminGoal[]>([]);
@@ -121,7 +105,6 @@ export function AdminView() {
   const [editFields, setEditFields] = useState<Partial<AdminItem>>({});
   const [isEditing, setIsEditing] = useState<Record<string, boolean>>({});
   const [isCreatingItem, setIsCreatingItem] = useState(false);
-  const [imgAspect, setImgAspect] = useState<'landscape' | 'square' | null>(null);
 
   // Collection state
   const [selectedCollection, setSelectedCollection] = useState<AdminCollection | null>(null);
@@ -178,7 +161,6 @@ export function AdminView() {
     setSelectedItem(item);
     setEditFields({ ...item });
     setIsEditing({});
-    setImgAspect(null);
   };
 
   const closeDetail = () => {
@@ -573,9 +555,22 @@ export function AdminView() {
     : <Badge variant="outline" className="text-destructive border-destructive bg-destructive/10">Ngưng bán</Badge>;
 
   const getTypeIcon = (type: string) => {
-    const Icon = TYPE_ICONS[type] ?? Store;
+    const Icon = getItemTypeMeta(type).icon ?? Store;
     return <Icon className="w-4 h-4" />;
   };
+
+  const filteredItems = itemFilterTab === "all"
+    ? items
+    : items.filter((item) => getItemTypeMeta(item.type).category === itemFilterTab);
+
+  const itemCategoryTabs = STORE_FILTER_CATEGORIES.map((cat) => ({
+    value: cat.value,
+    label: cat.adminLabel,
+    badge:
+      cat.value === "all"
+        ? items.length
+        : items.filter((item) => getItemTypeMeta(item.type).category === cat.value).length,
+  }));
 
   if (loading) {
     return (
@@ -626,10 +621,25 @@ export function AdminView() {
         {/* ── STORE ITEMS TAB ── */}
         <TabsContent value="items">
           <div className="bg-card border rounded-xl shadow-sm overflow-hidden">
+            <div className="px-4 pt-1 border-b bg-muted/15">
+              <UnderlineTabBar
+                layoutId="admin-economy-items-subtabs"
+                value={itemFilterTab}
+                onChange={setItemFilterTab}
+                className="border-b-0"
+                tabs={itemCategoryTabs}
+              />
+            </div>
+
             {items.length === 0 ? (
               <div className="text-center py-16 text-muted-foreground">
                 <Package className="w-12 h-12 mx-auto mb-3 opacity-20" />
                 <p>Chưa có vật phẩm nào trong hệ thống.</p>
+              </div>
+            ) : filteredItems.length === 0 ? (
+              <div className="text-center py-14 text-muted-foreground">
+                <Package className="w-10 h-10 mx-auto mb-2.5 opacity-25" />
+                <p>Chưa có vật phẩm nào trong danh mục này.</p>
               </div>
             ) : (
               <Table>
@@ -643,20 +653,37 @@ export function AdminView() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {items.map((item) => (
+                  {filteredItems.map((item) => {
+                    const typeMeta = getItemTypeMeta(item.type);
+                    const isCover = item.type === "COVER_PHOTO";
+                    const isAvatar = item.type === "AVATAR";
+                    return (
                     <TableRow key={item.id} className="hover:bg-muted/50 transition-colors">
                       <TableCell className="font-medium pl-6 py-3">
                         <div className="flex items-center gap-3.5">
                           {item.image_url ? (
-                            <div className={`h-14 ${item.type === 'COVER_PHOTO' ? 'w-24' : 'w-14'} rounded-lg overflow-hidden border shadow-xs shrink-0 bg-muted`}>
+                            <div
+                              className={`h-14 shrink-0 overflow-hidden border shadow-xs ${
+                                isCover
+                                  ? "w-24 rounded-lg bg-muted"
+                                  : isAvatar
+                                    ? "w-14 rounded-full bg-muted"
+                                    : "w-14 rounded-xl bg-muted/40 p-1"
+                              }`}
+                            >
                               <img
-                                src={optimizeImageUrl(item.image_url, { width: item.type === 'COVER_PHOTO' ? 220 : 140, aspectRatio: item.type === 'COVER_PHOTO' ? '16:9' : '1:1' })}
+                                src={optimizeImageUrl(item.image_url, {
+                                  width: isCover ? 220 : 140,
+                                  aspectRatio: isCover ? "16:9" : "1:1",
+                                })}
                                 alt={item.name}
-                                className="w-full h-full object-cover"
+                                className={`w-full h-full ${isCover || isAvatar ? "object-cover" : "object-contain"}`}
                               />
                             </div>
                           ) : (
-                            <div className={`h-14 ${item.type === 'COVER_PHOTO' ? 'w-24' : 'w-14'} rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0 border border-primary/20`}>
+                            <div
+                              className={`h-14 ${isCover ? "w-24 rounded-lg" : isAvatar ? "w-14 rounded-full" : "w-14 rounded-xl"} border flex items-center justify-center shrink-0 ${typeMeta.badgeClass}`}
+                            >
                               {getTypeIcon(item.type)}
                             </div>
                           )}
@@ -667,15 +694,27 @@ export function AdminView() {
                         </div>
                       </TableCell>
                       <TableCell className="py-3">
-                        <Badge variant="outline">{TYPE_LABELS[item.type] ?? item.type}</Badge>
+                        <span
+                          className={`inline-block text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full border ${typeMeta.badgeClass}`}
+                        >
+                          {typeMeta.adminLabel}
+                        </span>
                       </TableCell>
                       <TableCell className="font-semibold py-3">
-                        <span className="inline-flex items-center gap-1.5">
-                          <span>{item.price.toLocaleString()}</span>
+                        <span className="inline-flex items-center gap-1.5 tabular-nums">
+                          <span
+                            className={
+                              item.price_type === "DIAMOND"
+                                ? "text-fuchsia-600 dark:text-fuchsia-400 font-bold"
+                                : "text-emerald-600 dark:text-emerald-400 font-bold"
+                            }
+                          >
+                            {item.price.toLocaleString("vi-VN")}
+                          </span>
                           {item.price_type === "DIAMOND" ? (
-                            <Gem className="w-3.5 h-3.5 text-zinc-900 dark:text-zinc-100 shrink-0" strokeWidth={1.75} />
+                            <Gem className="w-4 h-4 text-fuchsia-500 shrink-0" />
                           ) : (
-                            <span className="text-xs font-normal text-muted-foreground">xu</span>
+                            <CircleDollarSign className="w-4 h-4 text-emerald-500 shrink-0" />
                           )}
                         </span>
                       </TableCell>
@@ -686,7 +725,8 @@ export function AdminView() {
                         </Button>
                       </TableCell>
                     </TableRow>
-                  ))}
+                    );
+                  })}
                 </TableBody>
               </Table>
             )}
@@ -916,28 +956,68 @@ export function AdminView() {
             </DialogHeader>
 
             <div className="space-y-5 py-2">
-              {/* Image preview - responsive by aspect ratio */}
-              {editFields.image_url && (
-                <div className={[
-                  "overflow-hidden rounded-xl border transition-all",
-                  imgAspect === 'square'
-                    ? "h-36 w-36 mx-auto"
-                    : "h-36 w-full",
-                ].join(" ")}>
-                  <img
-                    src={optimizeImageUrl(editFields.image_url, {
-                      width: imgAspect === 'square' ? 240 : 480,
-                      aspectRatio: imgAspect === 'square' ? '1:1' : '16:9'
-                    })}
-                    alt={selectedItem.name}
-                    className="w-full h-full object-cover"
-                    onLoad={(e) => {
-                      const { naturalWidth, naturalHeight } = e.currentTarget;
-                      setImgAspect(naturalWidth / naturalHeight > 1.2 ? 'landscape' : 'square');
-                    }}
-                  />
-                </div>
-              )}
+              {/* Image preview adapting accurately to item type */}
+              {(() => {
+                const previewType = String(editFields.type ?? selectedItem.type ?? "AVATAR");
+                const typeMeta = getItemTypeMeta(previewType);
+                const PreviewIcon = typeMeta.icon;
+                const isCover = previewType === "COVER_PHOTO";
+                const isAvatar = previewType === "AVATAR";
+
+                if (isCover) {
+                  return (
+                    <div className="space-y-1.5">
+                      <div className="aspect-video w-full overflow-hidden rounded-xl border bg-muted shadow-sm flex items-center justify-center">
+                        {editFields.image_url ? (
+                          <img
+                            src={optimizeImageUrl(editFields.image_url, {
+                              width: 520,
+                              aspectRatio: "16:9",
+                            })}
+                            alt={selectedItem.name}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className={`w-14 h-14 rounded-2xl border flex items-center justify-center ${typeMeta.badgeClass}`}>
+                            <PreviewIcon className="w-7 h-7" />
+                          </div>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-center text-muted-foreground">Xem trước khung Ảnh bìa (16:9)</p>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="rounded-2xl border bg-gradient-to-b from-muted/45 to-muted/15 py-5 px-4 flex flex-col items-center justify-center gap-2.5">
+                    <div
+                      className={`overflow-hidden border flex items-center justify-center transition-all ${
+                        isAvatar
+                          ? "w-32 h-32 rounded-full border-4 border-background shadow-md ring-2 ring-sky-500/25 bg-muted"
+                          : "w-32 h-32 rounded-2xl bg-background shadow-sm p-2.5"
+                      }`}
+                    >
+                      {editFields.image_url ? (
+                        <img
+                          src={optimizeImageUrl(editFields.image_url, {
+                            width: 280,
+                            aspectRatio: "1:1",
+                          })}
+                          alt={selectedItem.name}
+                          className={`w-full h-full ${isAvatar ? "object-cover" : "object-contain"}`}
+                        />
+                      ) : (
+                        <div className={`w-16 h-16 rounded-2xl border flex items-center justify-center ${typeMeta.badgeClass}`}>
+                          <PreviewIcon className="w-8 h-8" />
+                        </div>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      {isAvatar ? "Xem trước khung Avatar (1:1)" : "Xem trước vật phẩm (1:1)"}
+                    </p>
+                  </div>
+                );
+              })()}
 
               {/* Editable fields */}
               {([
@@ -960,8 +1040,8 @@ export function AdminView() {
                           onChange={(e) => setEditFields(f => ({ ...f, type: e.target.value }))}
                           autoFocus
                         >
-                          {Object.entries(TYPE_LABELS).map(([val, lbl]) => (
-                            <option key={val} value={val}>{lbl}</option>
+                          {ITEM_TYPE_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>{opt.label}</option>
                           ))}
                         </select>
                       ) : type === "select_currency" ? (
@@ -971,8 +1051,8 @@ export function AdminView() {
                           onChange={(e) => setEditFields(f => ({ ...f, price_type: e.target.value as "COIN" | "DIAMOND" }))}
                           autoFocus
                         >
-                          <option value="COIN">Coin</option>
-                          <option value="DIAMOND">Diamond</option>
+                          <option value="COIN">LexiCoin</option>
+                          <option value="DIAMOND">Kim cương (Diamond)</option>
                         </select>
                       ) : (
                         <input
@@ -986,11 +1066,52 @@ export function AdminView() {
                           autoFocus
                         />
                       )
+                    ) : field === "type" ? (
+                      (() => {
+                        const typeMeta = getItemTypeMeta(String(editFields.type ?? selectedItem.type));
+                        return (
+                          <div className="flex-1">
+                            <span className={`inline-block text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full border ${typeMeta.badgeClass}`}>
+                              {typeMeta.adminLabel}
+                            </span>
+                          </div>
+                        );
+                      })()
+                    ) : field === "price_type" ? (
+                      <div className="flex-1">
+                        {String(editFields.price_type ?? selectedItem.price_type).toUpperCase() === "DIAMOND" ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full border border-fuchsia-500/30 bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300">
+                            <Gem className="w-3.5 h-3.5 text-fuchsia-500" />
+                            Kim cương
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                            <CircleDollarSign className="w-3.5 h-3.5 text-emerald-500" />
+                            LexiCoin
+                          </span>
+                        )}
+                      </div>
+                    ) : field === "price" ? (
+                      <div className="flex-1 inline-flex items-center gap-1.5 text-sm font-bold tabular-nums">
+                        {String(editFields.price_type ?? selectedItem.price_type).toUpperCase() === "DIAMOND" ? (
+                          <>
+                            <span className="text-fuchsia-600 dark:text-fuchsia-400">
+                              {Number(editFields.price ?? 0).toLocaleString("vi-VN")}
+                            </span>
+                            <Gem className="w-4 h-4 text-fuchsia-500" />
+                          </>
+                        ) : (
+                          <>
+                            <span className="text-emerald-600 dark:text-emerald-400">
+                              {Number(editFields.price ?? 0).toLocaleString("vi-VN")}
+                            </span>
+                            <CircleDollarSign className="w-4 h-4 text-emerald-500" />
+                          </>
+                        )}
+                      </div>
                     ) : (
                       <p className="flex-1 text-sm font-medium break-all">
-                        {field === "type"
-                          ? (TYPE_LABELS[String(editFields.type ?? "")] ?? String(editFields.type ?? ""))
-                          : String(editFields[field] ?? "")}
+                        {String(editFields[field] ?? "")}
                       </p>
                     )}
                     <button
@@ -1657,8 +1778,8 @@ export function AdminView() {
                   value={editFields.type || "AVATAR"}
                   onChange={e => setEditFields(f => ({ ...f, type: e.target.value }))}
                 >
-                  {Object.entries(TYPE_LABELS).map(([val, label]) => (
-                    <option key={val} value={val}>{label}</option>
+                  {ITEM_TYPE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
                   ))}
                 </select>
               </div>
@@ -1713,8 +1834,8 @@ export function AdminView() {
                   value={editFields.price_type || "COIN"}
                   onChange={e => setEditFields(f => ({ ...f, price_type: e.target.value as "COIN" | "DIAMOND" }))}
                 >
-                  <option value="COIN">Coin</option>
-                  <option value="DIAMOND">Diamond</option>
+                  <option value="COIN">LexiCoin</option>
+                  <option value="DIAMOND">Kim cương (Diamond)</option>
                 </select>
               </div>
               <div className="space-y-2">

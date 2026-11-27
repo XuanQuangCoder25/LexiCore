@@ -164,3 +164,36 @@ Dành riêng cho hội viên gói `PRO` và `ELITE` tại Tab "Năng Lực" tron
   - Biểu đồ xu hướng phong độ và tỷ lệ chính xác qua 10 trận đấu gần nhất.
 - **Thẻ Khóa VIP Mạ Vàng Hoàng Gia (Royal Gold Plated Paywall):**
   - Hiển thị trực quan cho tài khoản `FREE` và `STARTER` với khung viền mạ vàng kép, hào quang kim loại sang trọng, huy hiệu vương miện mạ vàng và nút CTA nổi khối kích thích nâng cấp.
+
+---
+
+# 🛍️ HỆ THỐNG VẬT PHẨM CỬA HÀNG, BOOSTERS & STREAK 48H
+
+Quản lý đồng bộ bởi [economy-repository.ts](../backend/modules/economy/economy-repository.ts), [streak.ts](../backend/utils/streak.ts), [itemTypeMeta.ts](../frontend/src/app/utils/itemTypeMeta.ts) và [streakHelper.ts](../frontend/src/app/utils/streakHelper.ts).
+
+## 1. Phân loại 9 loại Vật phẩm (`items.type` ENUM)
+
+| Nhóm | Giá trị `type` | Tiền tệ | Cơ chế sử dụng & Tác động |
+| :--- | :--- | :--- | :--- |
+| **Trang trí vĩnh viễn** | `AVATAR` | Coin / Diamond | Ảnh đại diện tỉ lệ `1:1`; chỉ mua 1 lần, trang bị qua `POST /api/store/equip/:itemId` (`users.avatar_url`). |
+| | `COVER_PHOTO` | Coin / Diamond | Ảnh bìa tỉ lệ `16:9`; chỉ mua 1 lần, trang bị lên Profile (`users.cover_url`). |
+| **Bảo vệ Chuỗi (Hiếm)** | `STREAK_FREEZE` | Diamond (nhiều) | Chủ động **Bật / Tắt (`is_active`)** trong Kho đồ. Khi nghỉ học (`diffDays > 1`) và `is_active = TRUE`: đủ bình -> trừ đúng `daysMissed` bình và giữ mạch chuỗi; không đủ -> trừ sạch số bình đang bật để đỡ những ngày đầu trước khi chuỗi chính thức đứt về `1`. |
+| | `STREAK_RESTORE` | Diamond (nhiều) | Kích hoạt một lần trong **cửa sổ 48 giờ** kể từ `00:00 (UTC+7)` của ngày đầu tiên bị lỡ không có Freeze/ELITE che chắn (`wallets.streak_broken_at`). Nối lại chuỗi cũ ngay cả khi user chưa học (`previous + 1`) hoặc đã học chuỗi mới `1`/`2` trong 48h (`previous_streak + current_streak`). |
+| **Booster Đấu trường** | `EXP_BOOSTER` | Coin | Chủ động Bật / Tắt trong Kho đồ; áp dụng cho **1 trận Arena** (`RANK` hoặc `NORMAL`, không dùng cho `FRIENDLY`) -> nhân đôi EXP nhận được rồi tự tiêu hao `1` bình. |
+| | `COIN_BOOSTER` | Coin | Chủ động Bật / Tắt trong Kho đồ; áp dụng cho **1 trận Arena** (`RANK` hoặc `NORMAL`, không dùng cho `FRIENDLY`) -> nhân đôi LexiCoin thưởng rồi tự tiêu hao `1` bình. |
+| | `RANK_BOOST` | Coin | Chủ động Bật / Tắt; áp dụng cho **1 trận Rank** -> nếu thắng sẽ **nhân đôi cả RP lẫn LP** (`RP x2`, `LP x2`), tự tiêu hao sau trận. |
+| | `RANK_SHIELD` | Coin | Chủ động Bật / Tắt; áp dụng cho **1 trận Rank** -> nếu thua sẽ chặn mất điểm RP/LP và giữ nguyên bậc Rank, tự tiêu hao sau trận. |
+| **Rương ngẫu nhiên** | `MYSTERY_BOX` | Coin | Giới hạn mở **1 lần/ngày (`UTC+7`)** (kiểm tra kép bằng Redis `store:mystery_box:daily:{userId}:{YYYYMMDD}` và `billing_transactions`). Rơi ngẫu nhiên 1 vật phẩm thuộc nhóm Booster (loại trừ chính `MYSTERY_BOX`). |
+
+### Tỉ lệ rơi Rương Bí Ẩn (`pickMysteryRewardCandidate`)
+Trọng số được tự động chuẩn hóa trên các vật phẩm Booster đang `is_active = TRUE` trong DB:
+- **Ngày thường (Thứ 2 – Thứ 6):** `EXP_BOOSTER` (25), `COIN_BOOSTER` (25), `RANK_BOOST` (22.5), `RANK_SHIELD` (22.5), còn hai vật phẩm hiếm `STREAK_FREEZE` và `STREAK_RESTORE` cực thấp (~`2.5` mỗi loại).
+- **Cuối tuần (Thứ 7 – Chủ Nhật theo `UTC+7`):** Tăng mạnh tỉ lệ vật phẩm hiếm: `STREAK_FREEZE` (`15`), `STREAK_RESTORE` (`15`), `EXP_BOOSTER` (`18`), `COIN_BOOSTER` (`18`), `RANK_BOOST` (`17`), `RANK_SHIELD` (`17`).
+
+## 2. Cơ chế Chuỗi 48h & Trạng thái Ngọn lửa UI
+- Hàm `getStreakStatus(userId)` tính toán thuần 5 trạng thái ngọn lửa (`flameState`): `LIT` (hôm nay đã học — cam rực), `UNLIT` (hôm nay chưa học — xám nhạt), `FROZEN` (được `STREAK_FREEZE` che chắn — xanh băng), `PROTECTED` (đặc quyền gói `ELITE` — vàng kim), `BROKEN` (đã đứt, chưa học lại — xám tắt).
+- Trong suốt **48 giờ** (`STREAK_RESTORE_WINDOW_MS`), ngay cả khi user đã học lại làm chuỗi thực tế về `1`:
+  - **Header ([App.tsx](../frontend/src/app/App.tsx)):** Hiển thị chip **`Khôi phục {N}d · {thời gian}`** cạnh pill Streak; bấm vào mở Popover đếm ngược và cho phép khôi phục trực tiếp hoặc mở nhanh Kho Boosters.
+  - **Hồ sơ ([ProfileView.tsx](../frontend/src/app/components/dashboard/ProfileView.tsx)):** Hiển thị sắc lửa tương ứng trên card "Chuỗi học" và **Banner khôi phục 48h** có nút CTA thực thi tại chỗ.
+  - **Kho đồ ([StoreView.tsx](../frontend/src/app/components/dashboard/StoreView.tsx)):** Vô hiệu hóa nút dùng `STREAK_RESTORE` nếu chuỗi chưa đứt/đã quá 48h hoặc đang được ELITE/Freeze bảo vệ (`STREAK_STILL_PROTECTED`).
+

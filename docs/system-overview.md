@@ -84,16 +84,17 @@
 ## 4. MODULE ECONOMY & CỬA HÀNG
 
 **File chính:**
-- `backend/modules/economy/economy-repository.ts` — Logic mua và trang bị
+- `backend/modules/economy/economy-repository.ts` — Logic mua, mở Rương Bí Ẩn, trang bị, bật/tắt Booster & khôi phục chuỗi 48h
 - `backend/modules/admin/gamification-admin.controller.ts` — CRUD admin
-- `frontend/src/app/components/dashboard/StoreView.tsx`
+- `frontend/src/app/components/dashboard/StoreView.tsx` + `frontend/src/app/utils/itemTypeMeta.ts`
 
 **API (User):**
 ```text
-GET  /api/store/items          -> Danh sách vật phẩm (kèm is_owned cho user đang đăng nhập)
-GET  /api/store/inventory      -> Kho đồ của user
-POST /api/store/buy/:itemId    -> Mua vật phẩm (Transaction + Row-level Locking)
+GET  /api/store/items          -> Danh sách vật phẩm (kèm is_owned, purchased_today cho Mystery Box)
+GET  /api/store/inventory      -> Kho đồ của user (kèm trạng thái is_active cho Boosters)
+POST /api/store/buy/:itemId    -> Mua vật phẩm hoặc mở MYSTERY_BOX (1 lần/ngày UTC+7, Transaction + Row-level Locking)
 POST /api/store/equip/:itemId  -> Trang bị Avatar/Cover
+POST /api/store/use/:itemId    -> Bật/tắt Boosters (STREAK_FREEZE, EXP_BOOSTER, COIN_BOOSTER, RANK_BOOST, RANK_SHIELD) hoặc dùng STREAK_RESTORE trong 48h
 ```
 
 **API (Admin — `/api/admin/gamification`):**
@@ -150,17 +151,17 @@ setAchievementProgress(userId, metricKey, absoluteValue)       // Đặt tuyệt
 | Học ngày mới | `total_active_days`, `current_streak` | `utils/streak.ts` |
 | Thắng trận Arena | `arena_wins` | `arena-socket.ts` |
 
-**Streak (`backend/utils/streak.ts`):**
+**Streak & Cửa sổ 48h (`backend/utils/streak.ts`):**
 
 | Tình huống | Kết quả |
 |---|---|
-| Đã học hôm nay rồi (theo UTC+7) | Giữ nguyên (idempotent) |
-| Hôm qua học, hôm nay học tiếp | `current_streak += 1` |
+| Đã học hôm nay rồi (theo UTC+7) | Giữ nguyên (idempotent), `flameState = 'LIT'` |
+| Hôm qua học, hôm nay chưa/vừa học tiếp | Nếu vừa học -> `current_streak += 1` (vẫn bảo toàn cửa sổ 48h `previous_streak` nếu đang chạy) |
 | Bỏ 1+ ngày và có gói `ELITE` còn hạn | `current_streak += 1`, không trừ `STREAK_FREEZE` (`autoStreakImmunity`) |
-| Bỏ 1+ ngày, không có `ELITE`, đủ `STREAK_FREEZE` | Trừ số `STREAK_FREEZE` tương ứng, giữ chuỗi và tăng tiếp |
-| Bỏ 1+ ngày, không có `ELITE` và không đủ Freeze | Lưu `previous_streak`, đặt `current_streak = 1` |
+| Bỏ 1+ ngày, không có `ELITE`, bật `STREAK_FREEZE` đủ bù | Trừ đúng `daysMissed` bình `STREAK_FREEZE`, giữ chuỗi và tăng tiếp |
+| Bỏ 1+ ngày, không đủ Freeze (dù `is_active = TRUE` hay tắt) | Nếu `is_active = TRUE` thì trừ sạch số Freeze đang bật; sau đó lưu `previous_streak` + mốc `streak_broken_at` (hạn **48 giờ** để dùng `STREAK_RESTORE` nối tiếp), đặt `current_streak = 1` |
 
-`longest_streak` chỉ tăng hoặc giữ nguyên, không bao giờ giảm.
+`longest_streak` chỉ tăng hoặc giữ nguyên, không bao giờ giảm. API `/api/auth/me` và `/api/v1/dashboard/stats` trả kèm `streak_info` (`flameState`, `canRestore`, `restorableStreak`, `projectedRestoredStreak`, `restoreExpiresAt`) để Header và Profile hiển thị đồng bộ.
 
 **Level & EXP (`backend/utils/level.ts`):**
 
@@ -289,11 +290,11 @@ Chính sách mua/nâng cấp, bảng giá, Prorated → xem [payment-subscriptio
 - Gửi thư trực tiếp: Modal gửi email trực tiếp tới người dùng theo 4 phân loại màu sắc và biểu tượng (Thông báo, Cảnh báo, Khẩn cấp, Khen thưởng) qua endpoint `POST /api/admin/users/:userId/send-email`
 - Badge đơn chờ duyệt: `GET /api/admin/stats/pending`
 
-**AdminEconomyView (4 tab):**
-- Cửa hàng (Items): CRUD vật phẩm, upload ảnh Cloudinary, Soft delete toggle
+**AdminEconomyView (4 tab chính + tab con gạch chân):**
+- Cửa hàng (Items): Lọc theo danh mục (`Tất cả`, `Avatar`, `Ảnh bìa`, `Boosters`), badge màu & icon đồng bộ từ `itemTypeMeta.ts`, hiển thị tiền tệ `LexiCoin` / `Kim cương`, CRUD vật phẩm (9 loại `ENUM`), upload ảnh Cloudinary, Modal chi tiết tự đổi khung preview theo loại (`1:1` tròn cho Avatar, `16:9` cho Ảnh bìa, `1:1` vuông cho Boosters), Soft delete toggle
 - Bộ sưu tập (Collections): CRUD collections
-- Nhiệm vụ (Goals): CRUD goal definitions
-- Thành tựu (Achievements): CRUD achievement definitions
+- Nhiệm vụ (Goals): Lọc gạch chân `Hàng ngày` / `Hàng tuần`, CRUD goal definitions
+- Thành tựu (Achievements): Lọc gạch chân 4 nhóm (`Học tập`, `Chuỗi ngày`, `Thách đấu`, `Bộ sưu tập`), CRUD achievement definitions
 
 **Admin Campaign (Khuyến mãi):**
 - Tạo chiến dịch giảm giá: chọn gói -> `sale_percent` + `sale_ends_at`
@@ -356,7 +357,7 @@ Chính sách mua/nâng cấp, bảng giá, Prorated → xem [payment-subscriptio
 LexiCore/
 ├── backend/
 │   ├── config/            # Kết nối MySQL, MongoDB, Redis
-│   ├── database/          # schema.sql (toàn bộ DDL), migration files
+│   ├── database/          # schema.sql (toàn bộ DDL) & upgrade_store_boosters.sql
 │   ├── errors/            # AppError class
 │   ├── middlewares/       # requireAuth, requireRole, errorHandler, multer
 │   ├── modules/
@@ -367,7 +368,7 @@ LexiCore/
 │   │   ├── course/        # Khóa học (Creator + Student routes)
 │   │   ├── creator/       # Creator Studio, đơn đăng ký
 │   │   ├── dashboard/     # Tổng quan trang chủ
-│   │   ├── economy/       # Cửa hàng, kho đồ, mua, trang bị
+│   │   ├── economy/       # Cửa hàng, kho đồ, mua, trang bị, bật/tắt Booster, Rương bí ẩn
 │   │   ├── email/         # Resend service, SENDERS mapping, Master Layout và templates (auth, creator, billing, reminder)
 │   │   ├── exam/          # Exam Builder, bài kiểm tra
 │   │   ├── gamification/  # Goals, Achievements, Collections, Leaderboard
@@ -378,17 +379,17 @@ LexiCore/
 │   │   ├── srs/           # Spaced Repetition (Flashcard)
 │   │   └── upload/        # Cloudinary upload
 │   ├── utils/
-│   │   ├── streak.ts      # updateStreak()
+│   │   ├── streak.ts      # updateStreak(), getStreakStatus() (Freeze + Restore 48h)
 │   │   ├── level.ts       # addExp(), calculateNewLevel()
 │   │   ├── gemini.ts      # callGeminiWithRetry()
 │   │   └── keep-alive.ts  # initKeepAliveCron()
 │   └── server.ts          # Entry point, đăng ký routes, Socket.IO, cron init
 │
 ├── frontend/src/app/
-│   ├── components/        # UI components dùng lại
+│   ├── components/        # UI components dùng lại (ui/segmented-tabs.tsx, dashboard/...)
 │   ├── features/          # Tính năng theo domain (auth, community, social)
 │   ├── services/          # Axios instances, optimizeImageUrl(), getRankBadgeUrl()
-│   └── utils/             # Helpers frontend
+│   └── utils/             # Helpers frontend (itemTypeMeta.ts, streakHelper.ts, vipStyling.ts)
 │
 └── docs/                  # Tài liệu kỹ thuật (file này đang ở đây)
 ```

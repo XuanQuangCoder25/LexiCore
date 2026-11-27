@@ -11,24 +11,21 @@ import {
   CircleDollarSign,
   Gem,
   ShoppingBag,
-  Shield,
-  ShieldCheck,
   Flame,
-  Star,
   CheckCircle2,
   Lock,
   Store,
   Loader2,
-  Image as ImageIcon,
-  Zap,
-  TrendingUp,
-  Package,
   Sparkles,
   Power,
   RotateCcw,
 } from "lucide-react";
 import { optimizeImageUrl } from "../../services/arena-service";
 import { StoreShimmerGrid } from "./store/StoreEffects";
+import {
+  STORE_FILTER_CATEGORIES,
+  getItemTypeMeta,
+} from "../../utils/itemTypeMeta";
 import {
   emitStreakUpdate,
   formatRestoreCountdown,
@@ -71,18 +68,6 @@ interface MysteryReward {
   isWeekend: boolean;
 }
 
-interface CategoryItem {
-  value: string;
-  label: string;
-}
-
-const CATEGORIES: CategoryItem[] = [
-  { value: "all", label: "All Items" },
-  { value: "avatar", label: "Avatar" },
-  { value: "cover", label: "Cover" },
-  { value: "boosters", label: "Boosters" },
-];
-
 const PERMANENT_ITEM_TYPES = new Set(["AVATAR", "COVER_PHOTO", "THEME"]);
 const TOGGLEABLE_BOOSTER_TYPES = new Set([
   "STREAK_FREEZE",
@@ -92,94 +77,13 @@ const TOGGLEABLE_BOOSTER_TYPES = new Set([
   "RANK_SHIELD",
 ]);
 
-// Map type từ DB sang icon, category lọc và nhãn hiển thị bên dưới ảnh
-const typeConfig: Record<
-  string,
-  {
-    icon: React.ComponentType<{ className?: string }>;
-    category: string;
-    label: string;
-    badgeClass: string;
-    hint?: string;
-  }
-> = {
-  AVATAR: {
-    icon: Shield,
-    category: "avatar",
-    label: "Avatar",
-    badgeClass: "bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/25",
-  },
-  COVER_PHOTO: {
-    icon: ImageIcon,
-    category: "cover",
-    label: "Ảnh bìa",
-    badgeClass: "bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/25",
-  },
-  STREAK_FREEZE: {
-    icon: ShieldCheck,
-    category: "boosters",
-    label: "Bảo vệ chuỗi",
-    badgeClass: "bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border-cyan-500/25",
-    hint: "Tự động đóng băng 1 ngày lỡ học khi đang bật.",
-  },
-  STREAK_RESTORE: {
-    icon: Flame,
-    category: "boosters",
-    label: "Khôi phục chuỗi",
-    badgeClass: "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25",
-    hint: "Dùng trong 48 giờ sau khi đứt chuỗi để nối lại chuỗi cũ (+ chuỗi hiện tại).",
-  },
-  EXP_BOOSTER: {
-    icon: Zap,
-    category: "boosters",
-    label: "Booster EXP",
-    badgeClass: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25",
-    hint: "Áp dụng nhân đôi EXP cho 1 trận Arena kế tiếp.",
-  },
-  COIN_BOOSTER: {
-    icon: CircleDollarSign,
-    category: "boosters",
-    label: "Booster Coin",
-    badgeClass: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25",
-    hint: "Áp dụng nhân đôi LexiCoin cho 1 trận Arena kế tiếp.",
-  },
-  RANK_BOOST: {
-    icon: TrendingUp,
-    category: "boosters",
-    label: "Booster Rank",
-    badgeClass: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25",
-    hint: "Nhân đôi RP & LP nếu thắng trận Rank tiếp theo.",
-  },
-  RANK_SHIELD: {
-    icon: Shield,
-    category: "boosters",
-    label: "Khiên Rank",
-    badgeClass: "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/25",
-    hint: "Không bị trừ RP/LP hoặc tụt hạng khi thua 1 trận Rank.",
-  },
-  MYSTERY_BOX: {
-    icon: Package,
-    category: "boosters",
-    label: "Rương bí ẩn",
-    badgeClass: "bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-500/25",
-    hint: "Mở 1 lần/ngày. Cuối tuần tăng tỉ lệ rơi vật phẩm hiếm!",
-  },
-};
-
 const API_BASE = "";
 
 function getTypeMeta(type: string) {
-  return (
-    typeConfig[type] ?? {
-      icon: Star,
-      category: "boosters",
-      label: "Vật phẩm",
-      badgeClass: "bg-secondary text-secondary-foreground border-border",
-    }
-  );
+  return getItemTypeMeta(type);
 }
 
-const CATEGORY_TABS = CATEGORIES.map((cat) => ({
+const CATEGORY_TABS = STORE_FILTER_CATEGORIES.map((cat) => ({
   value: cat.value,
   label: cat.label,
 }));

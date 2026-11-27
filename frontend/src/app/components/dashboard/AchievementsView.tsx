@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Tabs, TabsContent } from "../ui/tabs";
-import { SegmentedTabBar } from "../ui/segmented-tabs";
+import { SegmentedTabBar, UnderlineTabBar } from "../ui/segmented-tabs";
 import { Progress } from "../ui/progress";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
@@ -449,18 +449,12 @@ export function AchievementsView() {
 
         {/* Achievements Tab */}
         <TabsContent value="achievements" className="space-y-6">
-          <div className="flex items-center gap-2 overflow-x-auto pb-2">
-            {categories.map(cat => (
-              <Badge
-                key={cat.id}
-                variant={activeCategory === cat.id ? "default" : "outline"}
-                className="cursor-pointer hover:bg-primary/80"
-                onClick={() => setActiveCategory(cat.id)}
-              >
-                {cat.label}
-              </Badge>
-            ))}
-          </div>
+          <UnderlineTabBar
+            layoutId="achievements-category-underline"
+            value={activeCategory}
+            onChange={setActiveCategory}
+            tabs={categories.map((cat) => ({ value: cat.id, label: cat.label }))}
+          />
 
           {loadingAchievements ? (
             <div className="text-center py-12 text-muted-foreground animate-pulse">Đang tải thành tựu...</div>
