@@ -19,6 +19,7 @@ import {
   CheckCircle2,
   AlertCircle,
   ShieldCheck,
+  FlaskConical,
 } from "lucide-react";
 import {
   CreditPackage,
@@ -33,6 +34,7 @@ export interface QRModalProps {
   onClose: () => void;
   pkg: CreditPackage | null;
   walletBalance: number;
+  isAdmin?: boolean;
   onSuccess?: () => void;
   onBack?: () => void;
   upgradeInfo?: SubscriptionActionInfo | null;
@@ -53,6 +55,7 @@ export function QRModal({
   onClose,
   pkg,
   walletBalance,
+  isAdmin,
   onSuccess,
   onBack,
   upgradeInfo,
@@ -60,6 +63,8 @@ export function QRModal({
   const [view, setView] = useState<"QR" | "WALLET_CONFIRM" | "SUCCESS">("QR");
   const [loading, setLoading] = useState(false);
   const [walletLoading, setWalletLoading] = useState(false);
+  const [mockLoading, setMockLoading] = useState(false);
+  const [resolvedIsAdmin, setResolvedIsAdmin] = useState<boolean>(Boolean(isAdmin));
   const [initResult, setInitResult] = useState<SepayInitResult | null>(null);
   const [copied, setCopied] = useState(false);
   const [countdown, setCountdown] = useState(10);
@@ -72,6 +77,20 @@ export function QRModal({
   const onCloseRef = useRef(onClose);
   useEffect(() => { onSuccessRef.current = onSuccess; }, [onSuccess]);
   useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
+
+  useEffect(() => {
+    if (isAdmin !== undefined) {
+      setResolvedIsAdmin(Boolean(isAdmin));
+      return;
+    }
+    if (!open) return;
+    fetch("/api/auth/me", { credentials: "include" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: any) => {
+        if (data) setResolvedIsAdmin(String(data.role || "").toLowerCase() === "admin");
+      })
+      .catch(() => { });
+  }, [isAdmin, open]);
 
   const stopPolling = useCallback(() => {
     if (pollingRef.current) {
@@ -115,18 +134,53 @@ export function QRModal({
     }, 10000);
   }, []);
 
+  // Xử lý chung khi phát hiện đơn đã SUCCESS (từ polling hoặc giả lập Admin Mock)
+  const completeSepayOrder = useCallback(
+    (capturedPkg: CreditPackage) => {
+      stopPolling();
+      clearAutoCloseTimeout();
+      setView("SUCCESS");
+
+      const isTopupPkg =
+        capturedPkg.id === "pkg_wallet_topup" ||
+        capturedPkg.slug === "wallet-topup" ||
+        capturedPkg.name === "Nạp tiền Ví LexiCore";
+
+      toast.success(
+        isTopupPkg
+          ? "Nạp tiền vào Ví LexiCore thành công!"
+          : `Đăng ký ${capturedPkg.name} thành công!`,
+        {
+          description: isTopupPkg
+            ? "Số dư Ví LexiCore đã được cập nhật thành công."
+            : "Gói đã được kích hoạt. Chúc bạn học tốt!",
+        }
+      );
+
+      window.dispatchEvent(new CustomEvent("streak-status-refresh"));
+      onSuccessRef.current?.();
+
+      startCountdown(() => {
+        onCloseRef.current?.();
+      });
+    },
+    [stopPolling, clearAutoCloseTimeout, startCountdown]
+  );
+
   // Khởi tạo thanh toán SePay khi mở modal — chỉ chạy lại khi open/pkg thực sự thay đổi
   useEffect(() => {
     if (!open || !pkg) {
       stopPolling();
       clearAutoCloseTimeout();
       setInitResult(null);
+      setMockLoading(false);
       setView("QR");
       return;
     }
 
     setView("QR");
     setLoading(true);
+    setMockLoading(false);
     setInitResult(null);
     stopPolling();
 
@@ -164,32 +218,7 @@ export function QRModal({
               });
               const statusJson = await res.json();
               if (statusJson.success && statusJson.data?.status === "SUCCESS") {
-                stopPolling();
-                clearAutoCloseTimeout();
-                setView("SUCCESS");
-
-                const isTopupPkg =
-                  capturedPkg.id === "pkg_wallet_topup" ||
-                  capturedPkg.slug === "wallet-topup" ||
-                  capturedPkg.name === "Nạp tiền Ví LexiCore";
-
-                toast.success(
-                  isTopupPkg
-                    ? "Nạp tiền vào Ví LexiCore thành công!"
-                    : `Đăng ký ${capturedPkg.name} thành công!`,
-                  {
-                    description: isTopupPkg
-                      ? "Số dư Ví LexiCore đã được cập nhật thành công."
-                      : "Gói đã được kích hoạt. Chúc bạn học tốt!",
-                  }
-                );
-
-                onSuccessRef.current?.();
-
-                // Tự động đóng sau 10 giây với đếm ngược hiển thị
-                startCountdown(() => {
-                  onCloseRef.current?.();
-                });
+                completeSepayOrder(capturedPkg);
               }
             } catch {
               // Bỏ qua lỗi mạng tạm thời trong quá trình polling
@@ -242,6 +271,7 @@ export function QRModal({
       clearAutoCloseTimeout();
       setView("SUCCESS");
       toast.success(`Đăng ký ${pkg.name} thành công qua Ví LexiCore!`);
+      window.dispatchEvent(new CustomEvent("streak-status-refresh"));
       onSuccess?.();
       startCountdown(() => {
         handleCloseModal();
@@ -250,6 +280,39 @@ export function QRModal({
       toast.error("Thanh toán ví thất bại", { description: err.message });
     } finally {
       setWalletLoading(false);
+    }
+  };
+
+  // Giả lập tín hiệu SePay Webhook dành riêng cho Admin kiểm thử luồng thanh toán
+  const handleAdminMockPayment = async () => {
+    if (!pkg || !initResult?.orderId || mockLoading) return;
+    setMockLoading(true);
+    try {
+      const res = await fetch("/api/payment/sepay/mock-webhook", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ orderId: initResult.orderId }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.message || "Giả lập webhook thất bại");
+      }
+
+      // Gọi đúng API order-status như luồng polling thật để xác nhận đơn đã lên SUCCESS trong DB
+      const statusRes = await fetch(`/api/payment/order-status/${initResult.orderId}`, {
+        credentials: "include",
+      });
+      const statusJson = await statusRes.json();
+      if (statusJson.success && statusJson.data?.status === "SUCCESS") {
+        completeSepayOrder(pkg);
+      }
+    } catch (err: any) {
+      toast.error("Giả lập thanh toán thất bại", {
+        description: err?.message || "Không thể kết nối máy chủ",
+      });
+    } finally {
+      setMockLoading(false);
     }
   };
 
@@ -452,6 +515,32 @@ export function QRModal({
                           </span>
                         </Button>
                       </>
+                    )}
+
+                    {resolvedIsAdmin && (
+                      <div className="rounded-xl border border-dashed border-amber-500/45 bg-amber-500/[0.06] p-3 space-y-2">
+                        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                          <FlaskConical className="w-3.5 h-3.5 shrink-0" />
+                          <span>Chế độ kiểm thử Admin</span>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground leading-snug">
+                          Giả lập webhook SePay đi qua trọn vẹn luồng kích hoạt thật (lưu gateway MOCK để không tính vào doanh thu).
+                        </p>
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={mockLoading}
+                          onClick={handleAdminMockPayment}
+                          className="w-full h-8 text-xs font-semibold bg-amber-500 hover:bg-amber-600 text-white"
+                        >
+                          {mockLoading ? (
+                            <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                          ) : (
+                            <FlaskConical className="h-3.5 w-3.5 mr-1.5" />
+                          )}
+                          Giả lập chuyển khoản thành công
+                        </Button>
+                      </div>
                     )}
                   </div>
                 </div>

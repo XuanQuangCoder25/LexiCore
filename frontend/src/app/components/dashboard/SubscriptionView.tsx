@@ -734,6 +734,7 @@ export function SubscriptionView() {
   const [packLoading, setPackLoading] = useState<string | null>(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [customerInfo, setCustomerInfo] = useState<{ name?: string; email?: string }>({});
+  const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // Lấy thông tin user để hiển thị trên hóa đơn PDF (dùng fetch an toàn, không phụ thuộc httpClient)
@@ -746,6 +747,7 @@ export function SubscriptionView() {
             name: data.full_name || data.name || data.username,
             email: data.email,
           });
+          setIsAdmin(String(data.role || "").toLowerCase() === "admin");
         }
       })
       .catch(() => { });
@@ -1322,6 +1324,7 @@ export function SubscriptionView() {
         pkg={qrModalPkg}
         upgradeInfo={qrUpgradeInfo}
         walletBalance={membership.walletBalanceVnd}
+        isAdmin={isAdmin}
         onSuccess={fetchAll}
         onBack={
           qrFromSubModal

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireAuth, optionalAuth } from '../../middlewares/requireAuth';
+import { requireRole } from '../../middlewares/requireRole';
 import {
     listPackages,
     mySubscription,
@@ -12,6 +13,7 @@ import {
     confirmMock,
     initSepay,
     sepayWebhook,
+    mockSepayWebhook,
     myOrders,
     orderStatus,
     cancelOrder,
@@ -59,10 +61,11 @@ router.post('/wallet/topup', walletTopup);
 // Dùng thử
 router.post('/trial/activate', activateTrial);
 
-// Mock payment (demo/test)
-router.post('/mock/init', initMock);
-router.post('/mock/confirm', confirmMock);
-router.get('/mock/confirm', confirmMock); // redirect từ mock
+// Mock payment & SePay Sandbox Simulation (Chỉ dành cho Admin kiểm thử)
+router.post('/mock/init', requireRole(['admin']), initMock);
+router.post('/mock/confirm', requireRole(['admin']), confirmMock);
+router.get('/mock/confirm', requireRole(['admin']), confirmMock);
+router.post('/sepay/mock-webhook', requireRole(['admin']), mockSepayWebhook);
 
 // Lịch sử đơn thô (admin/debug)
 router.get('/orders', myOrders);

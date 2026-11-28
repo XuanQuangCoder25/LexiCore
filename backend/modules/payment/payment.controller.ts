@@ -11,6 +11,7 @@ import {
     initSepayPayment,
     initWalletTopup,
     handleSepayWebhook,
+    simulateSepayMockForOrder,
     getMyOrders,
     checkOrderStatus,
     cancelMyPendingOrder,
@@ -181,6 +182,20 @@ export const sepayWebhook = async (req: Request, res: Response, next: NextFuncti
         const payload = req.body;
         const authHeader = req.headers['authorization'];
         const result = await handleSepayWebhook(payload, authHeader);
+        res.json(result);
+    } catch (err) { next(err); }
+};
+
+// POST /api/payment/sepay/mock-webhook (Chỉ Admin dùng để giả lập luồng SePay hoàn chỉnh không tốn tiền thật)
+export const mockSepayWebhook = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const adminUserId = (req as any).user.id as string;
+        const { orderId } = req.body as { orderId?: string };
+        if (!orderId) {
+            res.status(400).json({ success: false, message: 'Mã đơn hàng (orderId) là bắt buộc' });
+            return;
+        }
+        const result = await simulateSepayMockForOrder(adminUserId, orderId);
         res.json(result);
     } catch (err) { next(err); }
 };

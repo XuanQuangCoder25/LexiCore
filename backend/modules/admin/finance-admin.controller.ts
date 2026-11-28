@@ -104,8 +104,8 @@ export const getFinanceOrders = async (req: Request, res: Response, next: NextFu
 
         const [summaryRows] = await db.execute(
             `SELECT
-                COALESCE(SUM(CASE WHEN status = 'SUCCESS' THEN amount_vnd ELSE 0 END), 0) AS total_success_vnd,
-                COUNT(CASE WHEN status = 'SUCCESS' THEN 1 END) AS success_count,
+                COALESCE(SUM(CASE WHEN status = 'SUCCESS' AND gateway != 'MOCK' THEN amount_vnd ELSE 0 END), 0) AS total_success_vnd,
+                COUNT(CASE WHEN status = 'SUCCESS' AND gateway != 'MOCK' THEN 1 END) AS success_count,
                 COUNT(CASE WHEN status = 'PENDING' THEN 1 END) AS pending_count,
                 COUNT(CASE WHEN status IN ('FAILED', 'CANCELLED') THEN 1 END) AS failed_or_cancelled_count,
                 COALESCE(SUM(CASE WHEN status = 'SUCCESS' AND gateway = 'SEPAY' THEN amount_vnd ELSE 0 END), 0) AS sepay_success_vnd,

@@ -643,11 +643,13 @@ export interface SepayWebhookPayload {
 
 export const handleSepayWebhook = async (
     payload: SepayWebhookPayload,
-    authorizationHeader?: string
+    authorizationHeader?: string,
+    options?: { isMockSimulation?: boolean }
 ) => {
+    const isMockSim = Boolean(options?.isMockSimulation);
     // Log toàn bộ payload để debug (sẽ xoá sau khi xác nhận hoạt động đúng)
-    console.log('[SePay Webhook] Nhận webhook. Header Authorization:', authorizationHeader || '(không có)');
-    console.log('[SePay Webhook] Payload:', JSON.stringify(payload));
+    console.log(`[SePay Webhook${isMockSim ? ' (MOCK)' : ''}] Nhận webhook. Header Authorization:`, authorizationHeader || '(không có)');
+    console.log(`[SePay Webhook${isMockSim ? ' (MOCK)' : ''}] Payload:`, JSON.stringify(payload));
 
     // 1. Kiểm tra API Key nếu cấu hình trong .env
     const configuredApiKey = process.env.SEPAY_API_KEY;
@@ -672,10 +674,12 @@ export const handleSepayWebhook = async (
 
     // 2. Hỗ trợ test webhook từ SePay Dashboard (khi admin bấm "Test Webhook" hoặc "Gửi thử")
     if (
-        payload.id === 0 ||
-        payload.code === 'TEST' ||
-        payload.referenceCode === 'TEST123456' ||
-        (payload.content && payload.content.toLowerCase().includes('test'))
+        !isMockSim && (
+            payload.id === 0 ||
+            payload.code === 'TEST' ||
+            payload.referenceCode === 'TEST123456' ||
+            (payload.content && payload.content.toLowerCase().includes('test'))
+        )
     ) {
         console.log('[SePay Webhook] Nhận được tín hiệu Test Webhook từ SePay Dashboard. Trả về 200 OK.');
         return { success: true, message: 'Test webhook thành công!' };
@@ -724,16 +728,26 @@ export const handleSepayWebhook = async (
     try {
         await conn.beginTransaction();
 
+        const [lockRows] = await conn.execute(
+            `SELECT status FROM payment_orders WHERE id = ? FOR UPDATE`,
+            [order.id]
+        );
+        if (lockRows?.[0]?.status === 'SUCCESS') {
+            await conn.commit();
+            return { success: true, message: 'Đơn hàng đã được xử lý' };
+        }
+
         const gatewayTxnId = payload.referenceCode || String(payload.id);
+        const targetGateway = isMockSim ? 'MOCK' : 'SEPAY';
         await conn.execute(
             `UPDATE payment_orders 
              SET status = 'SUCCESS', 
-                 gateway = 'SEPAY',
+                 gateway = ?,
                  gateway_txn_id = ?, 
                  gateway_response = ?,
                  updated_at = NOW() 
              WHERE id = ?`,
-            [gatewayTxnId, JSON.stringify(payload), order.id]
+            [targetGateway, gatewayTxnId, JSON.stringify(payload), order.id]
         );
 
         const isWalletTopup =
@@ -823,6 +837,56 @@ export const handleSepayWebhook = async (
     } finally {
         conn.release();
     }
+};
+
+/**
+ * Giả lập tín hiệu SePay Webhook dành riêng cho Admin kiểm thử luồng thanh toán
+ * mà không cần chuyển tiền thật (vẫn đi trọn vẹn qua handleSepayWebhook, chỉ lưu gateway = 'MOCK').
+ */
+export const simulateSepayMockForOrder = async (adminUserId: string, orderId: string) => {
+    const [rows] = await (pool as any).execute(
+        `SELECT id, user_id, amount_vnd, payment_reference, status
+         FROM payment_orders
+         WHERE id = ? OR payment_reference = ?
+         LIMIT 1`,
+        [orderId, orderId]
+    );
+    const order = rows?.[0];
+    if (!order) {
+        throw new AppError('Không tìm thấy đơn hàng để giả lập thanh toán', 404);
+    }
+    if (order.status === 'SUCCESS') {
+        return { success: true, message: 'Đơn hàng đã được kích hoạt trước đó', orderId: order.id };
+    }
+    if (order.status !== 'PENDING') {
+        throw new AppError(`Đơn hàng đang ở trạng thái ${order.status}, không thể giả lập thanh toán`, 400);
+    }
+
+    let orderCode = order.payment_reference as string | null;
+    if (!orderCode) {
+        orderCode = await generateUniqueOrderCode();
+        await setOrderCode(order.id, orderCode);
+    }
+
+    const simulatedPayload: SepayWebhookPayload = {
+        id: Date.now(),
+        gateway: 'BIDV_MOCK',
+        transactionDate: new Date().toISOString().replace('T', ' ').slice(0, 19),
+        accountNumber: process.env.SEPAY_VA_NUMBER || process.env.SEPAY_ACC_NUMBER || '0000000000',
+        code: orderCode,
+        content: `MOCK SEPAY ${orderCode}`,
+        transferType: 'in',
+        transferAmount: Number(order.amount_vnd),
+        accumulated: Number(order.amount_vnd),
+        subAccount: null,
+        referenceCode: `MOCK_SEPAY_${uuidv4().slice(0, 8).toUpperCase()}`,
+        description: `Giả lập chuyển khoản VietQR Admin (${adminUserId})`,
+    };
+
+    const configuredApiKey = process.env.SEPAY_API_KEY;
+    const authHeader = configuredApiKey ? `Apikey ${configuredApiKey}` : undefined;
+
+    return handleSepayWebhook(simulatedPayload, authHeader, { isMockSimulation: true });
 };
 
 // ============================================================
