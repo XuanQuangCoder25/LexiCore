@@ -43,6 +43,8 @@ export const getGamificationMetrics = async (_req: Request, res: Response): Prom
 
 // DAILY / WEEKLY GOALS
 
+const MAX_ACTIVE_GOALS_PER_TYPE = 3;
+
 export const getAllGoals = async (req: Request, res: Response): Promise<void> => {
     const [rows] = await db.execute(
         `SELECT id, title, description, icon, metric_key, target_value, reward_coin, reward_exp, type, is_active
@@ -65,15 +67,19 @@ export const toggleGoalActive = async (req: Request, res: Response): Promise<voi
         const [activeRows] = await db.execute(
             `SELECT COUNT(*) as cnt FROM daily_goal_definitions WHERE type = ? AND is_active = TRUE`, [goal.type]
         );
-        const activeCount = activeRows[0].cnt;
-        if (activeCount >= 6) {
-            res.status(400).json({ success: false, message: `Đã đạt tối đa 6 quest ${goal.type} đang hoạt động. Hãy tắt bớt quest trước.` });
+        const activeCount = Number(activeRows[0]?.cnt || 0);
+        if (activeCount >= MAX_ACTIVE_GOALS_PER_TYPE) {
+            const typeLabel = goal.type === 'WEEKLY' ? 'hàng tuần' : 'hàng ngày';
+            res.status(400).json({
+                success: false,
+                message: `Đã đạt tối đa ${MAX_ACTIVE_GOALS_PER_TYPE} nhiệm vụ ${typeLabel} đang hoạt động. Vui lòng gỡ 1 nhiệm vụ đang bật xuống trước.`,
+            });
             return;
         }
     }
 
     await db.execute(`UPDATE daily_goal_definitions SET is_active = NOT is_active WHERE id = ?`, [id]);
-    res.json({ success: true, message: `Đã ${goal.is_active ? 'tắt' : 'bật'} Quest.` });
+    res.json({ success: true, message: `Đã ${goal.is_active ? 'tắt' : 'bật'} nhiệm vụ.` });
 };
 
 export const createGoal = async (req: Request, res: Response): Promise<void> => {
@@ -84,22 +90,63 @@ export const createGoal = async (req: Request, res: Response): Promise<void> => 
         return;
     }
 
+    const goalType = type === 'WEEKLY' ? 'WEEKLY' : 'DAILY';
+    const [activeRows] = await db.execute(
+        `SELECT COUNT(*) as cnt FROM daily_goal_definitions WHERE type = ? AND is_active = TRUE`,
+        [goalType]
+    );
+    const activeCount = Number(activeRows[0]?.cnt || 0);
+    const initialActive = activeCount < MAX_ACTIVE_GOALS_PER_TYPE;
+
     const id = uuidv4();
     await db.execute(
-        `INSERT INTO daily_goal_definitions (id, title, description, icon, metric_key, target_value, reward_coin, reward_exp, type)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [id, title, description || null, icon || 'Target', metric_key, target_value, reward_coin || 0, reward_exp || 0, type || 'DAILY']
+        `INSERT INTO daily_goal_definitions (id, title, description, icon, metric_key, target_value, reward_coin, reward_exp, type, is_active)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, title, description || null, icon || 'Target', metric_key, target_value, reward_coin || 0, reward_exp || 0, goalType, initialActive]
     );
-    res.status(201).json({ success: true, message: 'Tạo Nhiệm vụ thành công.', id });
+    res.status(201).json({
+        success: true,
+        is_active: initialActive,
+        message: initialActive
+            ? 'Tạo nhiệm vụ thành công.'
+            : `Đã tạo nhiệm vụ ở trạng thái Đã tắt vì đã đủ ${MAX_ACTIVE_GOALS_PER_TYPE} nhiệm vụ ${goalType === 'WEEKLY' ? 'hàng tuần' : 'hàng ngày'} đang bật.`,
+        id,
+    });
 };
 
 export const updateGoal = async (req: Request, res: Response): Promise<void> => {
     const { id } = req.params;
     const { title, description, icon, metric_key, target_value, reward_coin, reward_exp, type } = req.body;
 
+    const [existingRows] = await db.execute(
+        `SELECT id, type, is_active FROM daily_goal_definitions WHERE id = ?`,
+        [id]
+    );
+    const existing = existingRows[0];
+    if (!existing) {
+        res.status(404).json({ success: false, message: 'Không tìm thấy nhiệm vụ.' });
+        return;
+    }
+
+    const nextType = type === 'WEEKLY' ? 'WEEKLY' : 'DAILY';
+    if (existing.is_active && nextType !== existing.type) {
+        const [activeRows] = await db.execute(
+            `SELECT COUNT(*) as cnt FROM daily_goal_definitions WHERE type = ? AND is_active = TRUE AND id != ?`,
+            [nextType, id]
+        );
+        if (Number(activeRows[0]?.cnt || 0) >= MAX_ACTIVE_GOALS_PER_TYPE) {
+            const typeLabel = nextType === 'WEEKLY' ? 'hàng tuần' : 'hàng ngày';
+            res.status(400).json({
+                success: false,
+                message: `Không thể chuyển sang loại ${typeLabel} vì đã đủ ${MAX_ACTIVE_GOALS_PER_TYPE} nhiệm vụ đang hoạt động. Hãy gỡ bớt trước.`,
+            });
+            return;
+        }
+    }
+
     await db.execute(
         `UPDATE daily_goal_definitions SET title=?, description=?, icon=?, metric_key=?, target_value=?, reward_coin=?, reward_exp=?, type=? WHERE id=?`,
-        [title, description ?? null, icon || 'Target', metric_key, target_value ?? 1, reward_coin ?? 0, reward_exp ?? 0, type || 'DAILY', id]
+        [title, description ?? null, icon || 'Target', metric_key, target_value ?? 1, reward_coin ?? 0, reward_exp ?? 0, nextType, id]
     );
     res.json({ success: true, message: 'Đã cập nhật Nhiệm vụ.' });
 };

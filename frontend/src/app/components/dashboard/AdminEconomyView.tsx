@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { toast } from "sonner";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Tabs, TabsContent } from "../ui/tabs";
@@ -537,12 +538,13 @@ export function AdminView() {
       });
       const data = await res.json();
       if (res.ok) {
+        toast.success(data.message || "Đã cập nhật trạng thái nhiệm vụ.");
         await fetchData();
       } else {
-        alert(data.message || "Lỗi kết nối.");
+        toast.error(data.message || "Không thể thay đổi trạng thái nhiệm vụ.");
       }
     } catch {
-      alert("Lỗi kết nối.");
+      toast.error("Lỗi kết nối máy chủ.");
     }
   };
 
@@ -565,6 +567,7 @@ export function AdminView() {
           type: editGoalFields.type,
         }),
       });
+      const d = await res.json();
       if (res.ok) {
         await fetchData();
         setIsEditingGoal({});
@@ -573,11 +576,10 @@ export function AdminView() {
         showSuccess("Đã lưu nhiệm vụ.");
         closeGoalDetail();
       } else {
-        const d = await res.json();
-        alert(d.message || "Lỗi lưu.");
+        toast.error(d.message || "Lỗi lưu nhiệm vụ.");
       }
     } catch {
-      alert("Lỗi kết nối.");
+      toast.error("Lỗi kết nối máy chủ.");
     } finally {
       setSaving(false);
     }
@@ -602,17 +604,21 @@ export function AdminView() {
           type: editGoalFields.type || goalTab,
         }),
       });
+      const d = await res.json();
       if (res.ok) {
-        showSuccess("Đã thêm nhiệm vụ.");
+        if (d.is_active === false) {
+          toast.info(d.message || "Đã tạo nhiệm vụ ở trạng thái Đã tắt do đã đủ 3 nhiệm vụ đang bật.");
+        } else {
+          showSuccess(d.message || "Đã thêm nhiệm vụ.");
+        }
         setIsCreatingGoal(false);
         setEditGoalFields({});
         fetchData();
       } else {
-        const d = await res.json();
-        alert(d.message || "Lỗi tạo.");
+        toast.error(d.message || "Lỗi tạo nhiệm vụ.");
       }
     } catch {
-      alert("Lỗi kết nối.");
+      toast.error("Lỗi kết nối máy chủ.");
     } finally {
       setSaving(false);
     }
@@ -785,8 +791,8 @@ export function AdminView() {
       {/* Header */}
       <div className="mb-6 p-6 rounded-2xl border bg-card shadow-sm flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Gamification & Economy</h1>
-          <p className="text-muted-foreground mt-1">Quản lý cửa hàng, bộ sưu tập, nhiệm vụ và thành tựu trong hệ thống.</p>
+          <h1 className="text-3xl font-bold tracking-tight">Shop & Gamification</h1>
+          <p className="text-muted-foreground mt-1">Quản lý cửa hàng vật phẩm ảo, bộ sưu tập, nhiệm vụ và thành tựu trong hệ thống.</p>
         </div>
         <div className="flex gap-3">
           {activeTab === "collections" && (
@@ -1066,9 +1072,9 @@ export function AdminView() {
                 ]}
               />
               <span className="text-xs font-medium text-muted-foreground pb-1">
-                Đang bật:{" "}
-                <span className="font-bold text-foreground tabular-nums">
-                  {goals.filter(g => g.type === goalTab && g.is_active).length} / 6
+                Đang bật (tối đa 3):{" "}
+                <span className={`font-bold tabular-nums ${goals.filter(g => g.type === goalTab && g.is_active).length >= 3 ? "text-emerald-600 dark:text-emerald-400" : "text-foreground"}`}>
+                  {goals.filter(g => g.type === goalTab && g.is_active).length} / 3
                 </span>
               </span>
             </div>

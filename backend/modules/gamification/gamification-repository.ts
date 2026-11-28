@@ -34,11 +34,11 @@ export const getDailyGoals = async (userId: string) => {
     const weekStartStr = `${weekStart.getFullYear()}-${String(weekStart.getMonth() + 1).padStart(2, '0')}-${String(weekStart.getDate()).padStart(2, '0')}`;
 
     const [activeDefsRows] = await pool.execute(
-        `SELECT id, type FROM daily_goal_definitions WHERE is_active = TRUE`
+        `SELECT id, type FROM daily_goal_definitions WHERE is_active = TRUE ORDER BY id ASC`
     );
     const activeDefs = activeDefsRows as Array<{ id: string; type: 'DAILY' | 'WEEKLY' }>;
-    const activeDailyIds = activeDefs.filter((d) => d.type === 'DAILY').map((d) => d.id);
-    const activeWeeklyIds = activeDefs.filter((d) => d.type === 'WEEKLY').map((d) => d.id);
+    const activeDailyIds = activeDefs.filter((d) => d.type === 'DAILY').slice(0, 3).map((d) => d.id);
+    const activeWeeklyIds = activeDefs.filter((d) => d.type === 'WEEKLY').slice(0, 3).map((d) => d.id);
 
     const fetchScopedGoals = async (type: 'DAILY' | 'WEEKLY', dateStr: string) => {
         const [rows] = await pool.execute(
@@ -47,7 +47,8 @@ export const getDailyGoals = async (userId: string) => {
              FROM user_daily_goals udg
              JOIN daily_goal_definitions d ON udg.goal_id = d.id
              WHERE udg.user_id = ? AND udg.date = ? AND d.type = ? AND d.is_active = TRUE
-             ORDER BY d.id ASC`,
+             ORDER BY d.id ASC
+             LIMIT 3`,
             [userId, dateStr, type]
         );
         return rows as any[];

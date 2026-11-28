@@ -14,6 +14,7 @@ import { CreatorStudioView } from "./components/dashboard/CreatorStudioView";
 import { StoreView } from "./components/dashboard/StoreView";
 import { PrivateSpaceView } from "./components/dashboard/PrivateSpaceView";
 import { AdminView } from "./components/dashboard/AdminEconomyView";
+import { AdminFinanceView } from "./components/dashboard/AdminFinanceView";
 import { AdminDashboardView } from "./components/dashboard/AdminDashboardView";
 import { AdminHRView } from "./components/dashboard/AdminHRView";
 import { AdminArenaView } from "./components/dashboard/AdminArenaView";
@@ -84,7 +85,8 @@ const TAB_LABELS: Record<string, string> = {
   admin: "Admin Panel",
   "admin-dashboard": "Admin Dashboard",
   "admin-hr": "Admin - Human Resources",
-  "admin-economy": "Admin - Economy",
+  "admin-economy": "Admin - Shop & Gamification",
+  "admin-finance": "Admin - Finance",
   "admin-moderation": "Admin - Moderation",
   "admin-marketing": "Admin - Marketing & Campaigns",
   "admin-arena": "Admin - Arena Words",
@@ -402,6 +404,7 @@ function AppContent() {
       case "achievements": return <AchievementsView />;
       case "admin":
       case "admin-economy": return <AdminView />;
+      case "admin-finance": return <AdminFinanceView />;
       case "admin-dashboard": return <AdminDashboardView />;
       case "admin-hr": return <AdminHRView />;
       case "admin-moderation": return <AdminModerationView />;

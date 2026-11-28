@@ -859,19 +859,31 @@ export const getMyOrders = async (userId: string) => {
 // Invoice (Hóa đơn điện tử)
 // ============================================================
 
-export const getInvoiceData = async (userId: string, orderId: string) => {
+export const getInvoiceData = async (userId: string, orderId: string, isAdmin: boolean = false) => {
     const invoice = await getInvoiceByOrderId(orderId);
     if (!invoice) {
         throw new AppError('Hóa đơn không tồn tại', 404);
+    }
+    if (!isAdmin && String(invoice.user_id) !== String(userId)) {
+        throw new AppError('Bạn không có quyền truy cập hóa đơn này', 403);
     }
     return {
         invoiceNumber: `Invoice_${invoice.payment_reference || invoice.order_id.slice(0, 8).toUpperCase()}`,
         orderId: invoice.order_id,
         orderCode: invoice.payment_reference || `LC${invoice.order_id.slice(0, 6).toUpperCase()}`,
         date: new Date(invoice.created_at).toLocaleString('vi-VN'),
+        updatedAt: invoice.updated_at ? new Date(invoice.updated_at).toLocaleString('vi-VN') : undefined,
         amountVnd: Number(invoice.amount_vnd),
         status: invoice.status === 'SUCCESS' ? 'PAID' : invoice.status,
-        paymentMethod: invoice.gateway === 'WALLET' ? 'Ví LexiCore' : 'Chuyển khoản VietQR (SePay)',
+        rawStatus: invoice.status,
+        gateway: invoice.gateway,
+        gatewayTxnId: invoice.gateway_txn_id || null,
+        paymentMethod:
+            invoice.gateway === 'WALLET'
+                ? 'Ví LexiCore'
+                : invoice.gateway === 'MOCK'
+                    ? 'Thanh toán thử nghiệm (Mock)'
+                    : 'Chuyển khoản VietQR (SePay)',
         seller: {
             companyName: 'CÔNG TY CỔ PHẦN CÔNG NGHỆ LEXICORE',
             taxCode: '52300055_52300054',

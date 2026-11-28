@@ -39,6 +39,13 @@ import {
     togglePaymentAnnouncement,
     deletePaymentAnnouncement,
 } from './marketing.controller';
+import {
+    getFinanceOrders,
+    approvePendingOrderManually,
+    cancelPendingOrderByAdmin,
+    getFinanceSubscriptions,
+    getFinanceWallets,
+} from './finance-admin.controller';
 
 const router = Router();
 
@@ -98,5 +105,12 @@ router.post('/payment-announcements', createPaymentAnnouncement);
 router.put('/payment-announcements/:id', updatePaymentAnnouncement);
 router.patch('/payment-announcements/:id/toggle', togglePaymentAnnouncement);
 router.delete('/payment-announcements/:id', deletePaymentAnnouncement);
+
+// -- Finance & Billing Management -----------------------------------
+router.get('/finance/orders', getFinanceOrders);
+router.post('/finance/orders/:orderId/approve', approvePendingOrderManually);
+router.post('/finance/orders/:orderId/cancel', cancelPendingOrderByAdmin);
+router.get('/finance/subscriptions', getFinanceSubscriptions);
+router.get('/finance/wallets', getFinanceWallets);
 
 export default router;

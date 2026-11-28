@@ -185,17 +185,22 @@ export async function getInvoiceByOrderId(orderId: string): Promise<any | null> 
     const [rows] = await pool.execute<RowDataPacket[]>(
         `SELECT 
             po.id as order_id,
+            po.user_id,
             po.payment_reference,
             po.amount_vnd,
             po.gateway,
+            po.gateway_txn_id,
             po.status,
             po.created_at,
+            po.updated_at,
             u.full_name as customer_name,
             u.email as customer_email,
             cp.name as package_name,
             cp.package_type,
             cp.duration_days,
-            cp.tier
+            cp.tier,
+            cp.coin_amount,
+            cp.diamond_amount
          FROM payment_orders po
          JOIN users u ON po.user_id = u.id
          LEFT JOIN credit_packages cp ON po.package_id = cp.id

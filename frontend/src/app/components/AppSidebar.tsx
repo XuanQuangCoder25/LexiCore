@@ -30,6 +30,7 @@ import {
   BookMarked,
   Star,
   Zap,
+  ReceiptText,
 } from "lucide-react";
 import { Badge } from "./ui/badge";
 
@@ -161,7 +162,7 @@ export function AppSidebar({ activeTab, onTabChange, coins, isAdmin, userName = 
                   </SidebarMenuButton>
                 </SidebarMenuItem>
 
-                {/* Economy */}
+                {/* Shop & Gamification */}
                 <SidebarMenuItem>
                   <SidebarMenuButton
                     onClick={() => onTabChange("admin-economy")}
@@ -169,8 +170,22 @@ export function AppSidebar({ activeTab, onTabChange, coins, isAdmin, userName = 
                   >
                     <CircleDollarSign className="h-4 w-4 mr-2.5 shrink-0" />
                     <div className="flex flex-col items-start min-w-0 text-left">
-                      <span className="font-medium text-xs">Economy</span>
-                      <span className="text-[10px] text-muted-foreground">Cửa hàng & Gamification</span>
+                      <span className="font-medium text-xs">Shop & Gamification</span>
+                      <span className="text-[10px] text-muted-foreground">Vật phẩm & Nhiệm vụ</span>
+                    </div>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+
+                {/* Finance */}
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    onClick={() => onTabChange("admin-finance")}
+                    className={`w-full justify-start px-3 py-2 h-auto rounded-xl ${activeTab === "admin-finance" ? "bg-sidebar-accent text-sidebar-accent-foreground" : "hover:bg-sidebar-accent/50"}`}
+                  >
+                    <ReceiptText className="h-4 w-4 mr-2.5 shrink-0" />
+                    <div className="flex flex-col items-start min-w-0 text-left">
+                      <span className="font-medium text-xs">Finance</span>
+                      <span className="text-[10px] text-muted-foreground">Giao dịch & Hóa đơn</span>
                     </div>
                   </SidebarMenuButton>
                 </SidebarMenuItem>

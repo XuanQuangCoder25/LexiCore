@@ -232,12 +232,13 @@ export const claimCampaign = async (req: Request, res: Response, next: NextFunct
 export const getInvoice = async (req: Request, res: Response, next: NextFunction) => {
     try {
         const userId  = (req as any).user.id as string;
+        const isAdmin = String((req as any).user?.role || '').toLowerCase() === 'admin';
         const orderId = req.params.orderId as string;
         if (!orderId) {
             res.status(400).json({ success: false, message: 'orderId là bắt buộc' });
             return;
         }
-        const data = await getInvoiceData(userId, orderId);
+        const data = await getInvoiceData(userId, orderId, isAdmin);
         res.json({ success: true, data });
     } catch (err) { next(err); }
 };
