@@ -233,3 +233,28 @@ html {
 [data-slot="sidebar-content"]::-webkit-scrollbar-thumb:hover {
   background: rgba(155, 155, 155, 0.55);
 }
+
+/* Pulsing golden border glow for Top 1 Leaderboard row */
+@keyframes leaderboard-gold-pulse {
+  0%, 100% {
+    box-shadow: inset 3px 0 0 #eab308, inset 0 0 12px rgba(234, 179, 8, 0.14);
+  }
+  50% {
+    box-shadow: inset 4px 0 0 #facc15, inset 0 0 22px rgba(250, 204, 21, 0.3);
+  }
+}
+
+.leaderboard-top1-row {
+  animation: leaderboard-gold-pulse 2.4s ease-in-out infinite;
+  background-image: linear-gradient(90deg, rgba(250, 204, 21, 0.11) 0%, transparent 55%);
+}
+
+.leaderboard-top2-row {
+  box-shadow: inset 3px 0 0 #94a3b8;
+  background-image: linear-gradient(90deg, rgba(148, 163, 184, 0.12) 0%, transparent 50%);
+}
+
+.leaderboard-top3-row {
+  box-shadow: inset 3px 0 0 #d97706;
+  background-image: linear-gradient(90deg, rgba(217, 119, 6, 0.1) 0%, transparent 50%);
+}
