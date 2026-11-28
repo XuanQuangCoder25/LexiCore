@@ -2,8 +2,8 @@ import { Router } from 'express';
 import { requireAuth } from '../../middlewares/requireAuth';
 import { requireRole } from '../../middlewares/requireRole';
 import {
-    getAllGoals, toggleGoalActive, createGoal, updateGoal,
-    getAllAchievements, createAchievement, updateAchievement, toggleAchievementActive,
+    getAllGoals, toggleGoalActive, createGoal, updateGoal, deleteGoal,
+    getAllAchievements, createAchievement, updateAchievement, toggleAchievementActive, deleteAchievement,
     getAllCollections, createCollection, updateCollection, deleteCollection, toggleCollectionActive,
     getAllItems, createItem, updateItem, toggleItemActive
 } from './gamification-admin.controller';
@@ -17,12 +17,14 @@ router.use(requireRole(['admin']));
 router.get('/goals', getAllGoals);
 router.post('/goals', createGoal);
 router.put('/goals/:id', updateGoal);
+router.delete('/goals/:id', deleteGoal);
 router.put('/goals/:id/toggle', toggleGoalActive);
 
 // Achievements
 router.get('/achievements', getAllAchievements);
 router.post('/achievements', createAchievement);
 router.put('/achievements/:id', updateAchievement);
+router.delete('/achievements/:id', deleteAchievement);
 router.put('/achievements/:id/toggle', toggleAchievementActive);
 
 // Collections

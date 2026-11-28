@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import confetti from "canvas-confetti";
-import { Award, Coins, Gem, Sparkles, X, Zap } from "lucide-react";
+import { Award, CircleDollarSign, Gem, Trophy, X, Zap } from "lucide-react";
 
 /** Fires a tasteful confetti burst when newly unlocked achievements are detected. */
 export function triggerAchievementConfetti() {
@@ -133,7 +133,7 @@ export function AchievementUnlockPopup({
 
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                <Sparkles className="w-3.5 h-3.5" />
+                <Trophy className="w-3.5 h-3.5" />
                 <span>Mở khóa thành tựu mới</span>
                 {extraCount > 0 && (
                   <span className="ml-auto rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px]">
@@ -146,17 +146,17 @@ export function AchievementUnlockPopup({
 
               <div className="flex flex-wrap gap-1.5 pt-1.5 text-[11px] font-bold">
                 {item.reward_coin > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/12 text-amber-600 dark:text-amber-400 px-2 py-0.5">
-                    <Coins className="w-3 h-3" /> +{item.reward_coin}
+                  <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 px-2 py-0.5">
+                    <CircleDollarSign className="w-3 h-3" /> +{item.reward_coin}
                   </span>
                 )}
                 {item.reward_diamond > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-md bg-fuchsia-500/12 text-fuchsia-600 dark:text-fuchsia-400 px-2 py-0.5">
+                  <span className="inline-flex items-center gap-1 rounded-md bg-fuchsia-500/10 text-fuchsia-600 dark:text-fuchsia-400 px-2 py-0.5">
                     <Gem className="w-3 h-3" /> +{item.reward_diamond}
                   </span>
                 )}
                 {item.reward_exp > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-md bg-blue-500/12 text-blue-600 dark:text-blue-400 px-2 py-0.5">
+                  <span className="inline-flex items-center gap-1 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400 px-2 py-0.5">
                     <Zap className="w-3 h-3" /> +{item.reward_exp} EXP
                   </span>
                 )}

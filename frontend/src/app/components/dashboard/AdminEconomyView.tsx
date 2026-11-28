@@ -4,7 +4,7 @@ import { Badge } from "../ui/badge";
 import { Tabs, TabsContent } from "../ui/tabs";
 import { SegmentedTabBar, UnderlineTabBar } from "../ui/segmented-tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
 import { Switch } from "../ui/switch";
 import {
   Shield,
@@ -21,6 +21,7 @@ import {
   CircleDollarSign,
   Gem,
   CheckCircle2,
+  Trash2,
 } from "lucide-react";
 import { optimizeImageUrl } from "../../services/arena-service";
 import {
@@ -89,6 +90,52 @@ const ITEM_TYPE_OPTIONS = Object.entries(ITEM_TYPE_META).map(([value, meta]) => 
   label: meta.adminLabel,
 }));
 
+const GOAL_METRIC_OPTIONS = [
+  { value: "pvp_match_played", label: "Số trận PvP hoàn thành (Arena)" },
+  { value: "pvp_win", label: "Số trận thắng PvP (Arena)" },
+  { value: "vocab_studied", label: "Lượt ôn tập từ vựng (SRS)" },
+  { value: "shadowing_sentences", label: "Số câu luyện nói Shadowing" },
+  { value: "shadowing_minutes_studied", label: "Thời lượng Shadowing (giây)" },
+  { value: "lessons_completed", label: "Số bài học khóa học hoàn thành" },
+  { value: "total_coin_spent", label: "Tổng LexiCoin chi tiêu" },
+  { value: "collection_completed", label: "Số bộ sưu tập hoàn thiện" },
+];
+
+const ACHIEVEMENT_METRIC_OPTIONS = [
+  ...GOAL_METRIC_OPTIONS,
+  { value: "current_streak", label: "Chuỗi ngày học liên tiếp (Streak)" },
+  { value: "total_active_days", label: "Tổng số ngày hoạt động" },
+];
+
+const COLLECTION_ITEMS_METRIC_PREFIX = "collection_items:";
+
+const GAMIFICATION_ICON_OPTIONS = [
+  { value: "Target", label: "Target (Mục tiêu)" },
+  { value: "Swords", label: "Swords (Đấu trường PvP)" },
+  { value: "BookOpen", label: "BookOpen (Từ vựng)" },
+  { value: "Mic", label: "Mic (Luyện nói Shadowing)" },
+  { value: "PenTool", label: "PenTool (Khóa học)" },
+  { value: "Flame", label: "Flame (Chuỗi ngày Streak)" },
+  { value: "CalendarDays", label: "CalendarDays (Lịch học tập)" },
+  { value: "Trophy", label: "Trophy (Cúp vàng)" },
+  { value: "Medal", label: "Medal (Huy chương)" },
+  { value: "Crown", label: "Crown (Vương miện)" },
+  { value: "Award", label: "Award (Thành tựu)" },
+  { value: "BookImage", label: "BookImage (Bộ sưu tập)" },
+  { value: "Gem", label: "Gem (Kim cương)" },
+];
+
+function getMetricDisplayLabel(metricKey: string | undefined, collections: AdminCollection[]): string {
+  if (!metricKey) return "Chưa chọn chỉ số";
+  if (metricKey.startsWith(COLLECTION_ITEMS_METRIC_PREFIX)) {
+    const colId = metricKey.slice(COLLECTION_ITEMS_METRIC_PREFIX.length);
+    const col = collections.find((c) => c.id === colId);
+    return col ? `Sở hữu BST: ${col.name}` : `Sở hữu BST (${colId})`;
+  }
+  const found = ACHIEVEMENT_METRIC_OPTIONS.find((m) => m.value === metricKey);
+  return found ? found.label : metricKey;
+}
+
 export function AdminView() {
   const [activeTab, setActiveTab] = useState("items");
   const [itemFilterTab, setItemFilterTab] = useState<ItemCategoryKey>("all");
@@ -125,6 +172,9 @@ export function AdminView() {
   const [isEditingAchieve, setIsEditingAchieve] = useState<Record<string, boolean>>({});
   const [isCreatingAchieve, setIsCreatingAchieve] = useState(false);
   const [achieveTab, setAchieveTab] = useState("LEARNING");
+
+  // Delete confirmation state
+  const [deleteTarget, setDeleteTarget] = useState<{ kind: "goal" | "achievement"; id: string; title: string } | null>(null);
 
   const showSuccess = (msg: string) => {
     setSuccessMsg(msg);
@@ -422,11 +472,11 @@ export function AdminView() {
           title: editGoalFields.title,
           description: editGoalFields.description,
           icon: editGoalFields.icon || 'Target',
-          metric_key: editGoalFields.metric_key,
+          metric_key: editGoalFields.metric_key || 'pvp_match_played',
           target_value: editGoalFields.target_value || 1,
           reward_coin: editGoalFields.reward_coin || 0,
           reward_exp: editGoalFields.reward_exp || 0,
-          type: goalTab,
+          type: editGoalFields.type || goalTab,
         }),
       });
       if (res.ok) {
@@ -524,12 +574,12 @@ export function AdminView() {
           title: editAchieveFields.title,
           description: editAchieveFields.description,
           icon: editAchieveFields.icon || 'Trophy',
-          category: achieveTab,
+          category: editAchieveFields.category || achieveTab,
           target_value: editAchieveFields.target_value || 1,
-          metric_key: editAchieveFields.metric_key,
-          reward_coin: editAchieveFields.reward_coin || 0,
-          reward_diamond: editAchieveFields.reward_diamond || 0,
-          reward_exp: editAchieveFields.reward_exp || 0,
+          metric_key: editAchieveFields.metric_key || 'vocab_studied',
+          reward_coin: editAchieveFields.reward_coin ?? 0,
+          reward_diamond: editAchieveFields.reward_diamond ?? 10,
+          reward_exp: editAchieveFields.reward_exp ?? 0,
         }),
       });
       if (res.ok) {
@@ -540,6 +590,33 @@ export function AdminView() {
       } else {
         const d = await res.json();
         alert(d.message || "Lỗi tạo.");
+      }
+    } catch {
+      alert("Lỗi kết nối.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setSaving(true);
+    try {
+      const endpoint =
+        deleteTarget.kind === "goal"
+          ? `${API_BASE}/api/admin/gamification/goals/${deleteTarget.id}`
+          : `${API_BASE}/api/admin/gamification/achievements/${deleteTarget.id}`;
+      const res = await fetch(endpoint, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showSuccess(deleteTarget.kind === "goal" ? "Đã xóa nhiệm vụ." : "Đã xóa thành tựu.");
+        setDeleteTarget(null);
+        await fetchData();
+      } else {
+        alert(data.message || "Không thể xóa mục này.");
       }
     } catch {
       alert("Lỗi kết nối.");
@@ -811,7 +888,23 @@ export function AdminView() {
                   { value: "WEEKLY", label: "Hàng tuần" },
                 ]}
               />
-              <Button size="sm" className="mb-1.5" onClick={() => setIsCreatingGoal(true)}>Thêm Nhiệm Vụ</Button>
+              <Button
+                size="sm"
+                className="mb-1.5"
+                onClick={() => {
+                  setEditGoalFields({
+                    type: goalTab as "DAILY" | "WEEKLY",
+                    icon: "Target",
+                    metric_key: "pvp_match_played",
+                    target_value: goalTab === "DAILY" ? 1 : 5,
+                    reward_coin: goalTab === "DAILY" ? 60 : 500,
+                    reward_exp: goalTab === "DAILY" ? 50 : 450,
+                  });
+                  setIsCreatingGoal(true);
+                }}
+              >
+                Thêm Nhiệm Vụ
+              </Button>
             </div>
 
             {(["DAILY", "WEEKLY"] as const).map(type => (
@@ -830,7 +923,10 @@ export function AdminView() {
                         <Target className="w-5 h-5" />
                       </div>
                       <h3 className="font-bold text-base mb-1 pr-16">{goal.title}</h3>
-                      <p className="text-xs text-muted-foreground mb-4 line-clamp-2 min-h-[32px]">{goal.description || "Chưa có mô tả"}</p>
+                      <p className="text-xs text-muted-foreground mb-2 line-clamp-2 min-h-[32px]">{goal.description || "Chưa có mô tả"}</p>
+                      <p className="text-[11px] font-medium text-muted-foreground mb-3">
+                        Chỉ số: <span className="text-foreground font-semibold">{getMetricDisplayLabel(goal.metric_key, collections)}</span> (Mục tiêu: {goal.target_value})
+                      </p>
 
                       <div className="flex items-center gap-5 text-sm font-bold mb-5">
                         <div className="flex items-center gap-2 text-emerald-600">
@@ -854,6 +950,15 @@ export function AdminView() {
                             Kích hoạt
                           </Button>
                         )}
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          className="h-8 w-8 shrink-0 text-destructive border-destructive/30 hover:bg-destructive/10"
+                          title="Xóa nhiệm vụ"
+                          onClick={() => setDeleteTarget({ kind: "goal", id: goal.id, title: goal.title })}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
                       </div>
                     </div>
                   ))}
@@ -883,7 +988,38 @@ export function AdminView() {
                   { value: "COLLECTION", label: "Bộ sưu tập" },
                 ]}
               />
-              <Button size="sm" className="mb-1.5" onClick={() => setIsCreatingAchieve(true)}>Thêm Thành Tựu</Button>
+              <Button
+                size="sm"
+                className="mb-1.5"
+                onClick={() => {
+                  const defaultMetric =
+                    achieveTab === "COLLECTION"
+                      ? collections[0]
+                        ? `${COLLECTION_ITEMS_METRIC_PREFIX}${collections[0].id}`
+                        : "collection_completed"
+                      : achieveTab === "PVP"
+                        ? "pvp_match_played"
+                        : achieveTab === "STREAK"
+                          ? "current_streak"
+                          : "vocab_studied";
+                  const defaultTarget =
+                    achieveTab === "COLLECTION" && collections[0]
+                      ? Math.max(1, Number(collections[0].total_items || 1))
+                      : 10;
+                  setEditAchieveFields({
+                    category: achieveTab as AdminAchievement["category"],
+                    icon: achieveTab === "COLLECTION" ? "BookImage" : achieveTab === "PVP" ? "Swords" : achieveTab === "STREAK" ? "Flame" : "Trophy",
+                    metric_key: defaultMetric,
+                    target_value: defaultTarget,
+                    reward_coin: 200,
+                    reward_diamond: 10,
+                    reward_exp: 150,
+                  });
+                  setIsCreatingAchieve(true);
+                }}
+              >
+                Thêm Thành Tựu
+              </Button>
             </div>
 
             {(["LEARNING", "STREAK", "PVP", "COLLECTION"] as const).map(cat => (
@@ -902,7 +1038,10 @@ export function AdminView() {
                         <Trophy className="w-5 h-5" />
                       </div>
                       <h3 className="font-bold text-base mb-1 pr-16">{achieve.title}</h3>
-                      <p className="text-xs text-muted-foreground mb-4 line-clamp-2 min-h-[32px]">{achieve.description || "Chưa có mô tả"}</p>
+                      <p className="text-xs text-muted-foreground mb-2 line-clamp-2 min-h-[32px]">{achieve.description || "Chưa có mô tả"}</p>
+                      <p className="text-[11px] font-medium text-muted-foreground mb-3">
+                        Chỉ số: <span className="text-foreground font-semibold">{getMetricDisplayLabel(achieve.metric_key, collections)}</span> (Mục tiêu: {achieve.target_value})
+                      </p>
 
                       <div className="flex items-center gap-5 text-sm font-bold mb-5 flex-wrap">
                         <div className="flex items-center gap-2 text-emerald-600">
@@ -929,6 +1068,15 @@ export function AdminView() {
                             Phát hành
                           </Button>
                         )}
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          className="h-8 w-8 shrink-0 text-destructive border-destructive/30 hover:bg-destructive/10"
+                          title="Xóa thành tựu"
+                          onClick={() => setDeleteTarget({ kind: "achievement", id: achieve.id, title: achieve.title })}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
                       </div>
                     </div>
                   ))}
@@ -1353,8 +1501,9 @@ export function AdminView() {
               {([
                 { label: "Tên nhiệm vụ", field: "title", type: "text" },
                 { label: "Mô tả", field: "description", type: "text" },
-                { label: "Icon (Lucide)", field: "icon", type: "text" },
-                { label: "Metric Key", field: "metric_key", type: "text" },
+                { label: "Loại nhiệm vụ", field: "type", type: "select_goal_type" },
+                { label: "Icon (Lucide)", field: "icon", type: "select_icon" },
+                { label: "Chỉ số theo dõi (Metric Key)", field: "metric_key", type: "select_goal_metric" },
                 { label: "Mục tiêu (Target)", field: "target_value", type: "number" },
                 { label: "Thưởng Coin", field: "reward_coin", type: "number" },
                 { label: "Thưởng EXP", field: "reward_exp", type: "number" },
@@ -1363,18 +1512,61 @@ export function AdminView() {
                   <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">{label}</span>
                   <div className="flex items-center gap-3">
                     {isEditingGoal[field] ? (
-                      <input
-                        className="flex-1 bg-transparent border-b border-primary outline-none py-1 focus:border-primary text-sm font-medium"
-                        type={type}
-                        value={editGoalFields[field] as any || ""}
-                        onChange={(e) => setEditGoalFields(f => ({
-                          ...f,
-                          [field]: type === "number" ? Number(e.target.value) : e.target.value
-                        }))}
-                        autoFocus
-                      />
+                      type === "select_goal_type" ? (
+                        <select
+                          className="flex-1 bg-background border rounded-md px-2 py-1 text-sm font-medium outline-none"
+                          value={String(editGoalFields.type ?? "DAILY")}
+                          onChange={(e) => setEditGoalFields(f => ({ ...f, type: e.target.value as "DAILY" | "WEEKLY" }))}
+                          autoFocus
+                        >
+                          <option value="DAILY">Nhiệm vụ hàng ngày (DAILY)</option>
+                          <option value="WEEKLY">Nhiệm vụ hàng tuần (WEEKLY)</option>
+                        </select>
+                      ) : type === "select_icon" ? (
+                        <select
+                          className="flex-1 bg-background border rounded-md px-2 py-1 text-sm font-medium outline-none"
+                          value={String(editGoalFields.icon ?? "Target")}
+                          onChange={(e) => setEditGoalFields(f => ({ ...f, icon: e.target.value }))}
+                          autoFocus
+                        >
+                          {GAMIFICATION_ICON_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                          ))}
+                        </select>
+                      ) : type === "select_goal_metric" ? (
+                        <select
+                          className="flex-1 bg-background border rounded-md px-2 py-1 text-sm font-medium outline-none"
+                          value={String(editGoalFields.metric_key ?? "pvp_match_played")}
+                          onChange={(e) => setEditGoalFields(f => ({ ...f, metric_key: e.target.value }))}
+                          autoFocus
+                        >
+                          {GOAL_METRIC_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                          ))}
+                          {editGoalFields.metric_key && !GOAL_METRIC_OPTIONS.some((o) => o.value === editGoalFields.metric_key) && (
+                            <option value={editGoalFields.metric_key}>{editGoalFields.metric_key}</option>
+                          )}
+                        </select>
+                      ) : (
+                        <input
+                          className="flex-1 bg-transparent border-b border-primary outline-none py-1 focus:border-primary text-sm font-medium"
+                          type={type}
+                          value={editGoalFields[field] as any ?? ""}
+                          onChange={(e) => setEditGoalFields(f => ({
+                            ...f,
+                            [field]: type === "number" ? Number(e.target.value) : e.target.value
+                          }))}
+                          autoFocus
+                        />
+                      )
                     ) : (
-                      <p className="flex-1 text-sm font-medium break-all">{String(editGoalFields[field] ?? "")}</p>
+                      <p className="flex-1 text-sm font-medium break-all">
+                        {field === "metric_key"
+                          ? getMetricDisplayLabel(editGoalFields.metric_key, collections)
+                          : field === "type"
+                            ? (editGoalFields.type === "WEEKLY" ? "Hàng tuần (WEEKLY)" : "Hàng ngày (DAILY)")
+                            : String(editGoalFields[field] ?? "")}
+                      </p>
                     )}
                     <button
                       className="text-muted-foreground hover:text-primary transition-colors"
@@ -1384,57 +1576,6 @@ export function AdminView() {
                   </div>
                 </div>
               ))}
-
-              <div className="flex flex-col gap-1.5 border-b pb-4 last:border-0">
-                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Price Type (Loại tiền)</span>
-                <div className="flex items-center gap-3">
-                  {isEditing['price_type'] ? (
-                    <select
-                      className="flex-1 bg-transparent border-b border-primary outline-none py-1 focus:border-primary text-sm font-medium"
-                      value={editFields.price_type || "COIN"}
-                      onChange={(e) => setEditFields(f => ({ ...f, price_type: e.target.value as "COIN" | "DIAMOND" }))}
-                    >
-                      <option value="COIN">Coin</option>
-                      <option value="DIAMOND">Diamond</option>
-                    </select>
-                  ) : (
-                    <p className="flex-1 text-sm font-medium break-all">{editFields.price_type || "COIN"}</p>
-                  )}
-                  <button
-                    className="text-muted-foreground hover:text-primary transition-colors"
-                    onClick={() => setIsEditing(e => ({ ...e, price_type: !e.price_type }))}>
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Editable Collection ID */}
-              <div className="flex flex-col gap-1.5 border-b pb-4 last:border-0">
-                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Thuộc Bộ Sưu Tập</span>
-                <div className="flex items-center gap-3">
-                  {isEditing['collection_id'] ? (
-                    <select
-                      className="flex-1 bg-transparent border-b border-primary outline-none py-1 focus:border-primary text-sm font-medium"
-                      value={editFields.collection_id || ""}
-                      onChange={(e) => setEditFields(f => ({ ...f, collection_id: e.target.value || undefined }))}
-                    >
-                      <option value="">(Không thuộc bộ nào)</option>
-                      {collections.map(c => (
-                        <option key={c.id} value={c.id}>{c.name}</option>
-                      ))}
-                    </select>
-                  ) : (
-                    <p className="flex-1 text-sm font-medium break-all">
-                      {collections.find(c => c.id === editFields.collection_id)?.name || "(Không thuộc bộ nào)"}
-                    </p>
-                  )}
-                  <button
-                    className="text-muted-foreground hover:text-primary transition-colors"
-                    onClick={() => setIsEditing(e => ({ ...e, collection_id: !e.collection_id }))}>
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
             </div>
 
             {/* Footer */}
@@ -1460,6 +1601,17 @@ export function AdminView() {
           </DialogHeader>
           <form onSubmit={handleCreateGoalSubmit} className="space-y-4 py-2">
             <div className="space-y-2">
+              <label className="text-sm font-medium">Loại nhiệm vụ</label>
+              <select
+                className="w-full p-2 rounded-md border bg-background text-sm"
+                value={editGoalFields.type || goalTab}
+                onChange={e => setEditGoalFields(f => ({ ...f, type: e.target.value as "DAILY" | "WEEKLY" }))}
+              >
+                <option value="DAILY">Nhiệm vụ hàng ngày (DAILY)</option>
+                <option value="WEEKLY">Nhiệm vụ hàng tuần (WEEKLY)</option>
+              </select>
+            </div>
+            <div className="space-y-2">
               <label className="text-sm font-medium">Tên nhiệm vụ <span className="text-red-500">*</span></label>
               <input
                 required
@@ -1478,14 +1630,17 @@ export function AdminView() {
               />
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-medium">Metric Key (Hệ thống) <span className="text-red-500">*</span></label>
-              <input
+              <label className="text-sm font-medium">Chỉ số theo dõi (Metric Key) <span className="text-red-500">*</span></label>
+              <select
                 required
                 className="w-full p-2 rounded-md border bg-background text-sm"
-                placeholder="VD: lesson_completed, current_streak"
-                value={editGoalFields.metric_key || ""}
+                value={editGoalFields.metric_key || "pvp_match_played"}
                 onChange={e => setEditGoalFields(f => ({ ...f, metric_key: e.target.value }))}
-              />
+              >
+                {GOAL_METRIC_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
@@ -1501,12 +1656,15 @@ export function AdminView() {
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-medium">Icon (Lucide)</label>
-                <input
+                <select
                   className="w-full p-2 rounded-md border bg-background text-sm"
-                  placeholder="Target"
-                  value={editGoalFields.icon || ""}
+                  value={editGoalFields.icon || "Target"}
                   onChange={e => setEditGoalFields(f => ({ ...f, icon: e.target.value }))}
-                />
+                >
+                  {GAMIFICATION_ICON_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-4">
@@ -1516,7 +1674,7 @@ export function AdminView() {
                   type="number"
                   min="0"
                   className="w-full p-2 rounded-md border bg-background text-sm"
-                  value={editGoalFields.reward_coin || 0}
+                  value={editGoalFields.reward_coin ?? 0}
                   onChange={e => setEditGoalFields(f => ({ ...f, reward_coin: Number(e.target.value) }))}
                 />
               </div>
@@ -1526,7 +1684,7 @@ export function AdminView() {
                   type="number"
                   min="0"
                   className="w-full p-2 rounded-md border bg-background text-sm"
-                  value={editGoalFields.reward_exp || 0}
+                  value={editGoalFields.reward_exp ?? 0}
                   onChange={e => setEditGoalFields(f => ({ ...f, reward_exp: Number(e.target.value) }))}
                 />
               </div>
@@ -1571,35 +1729,120 @@ export function AdminView() {
               {([
                 { label: "Tên thành tựu", field: "title", type: "text" },
                 { label: "Mô tả", field: "description", type: "text" },
-                { label: "Icon (Lucide)", field: "icon", type: "text" },
-                { label: "Metric Key", field: "metric_key", type: "text" },
+                { label: "Nhóm thành tựu", field: "category", type: "select_category" },
+                { label: "Icon (Lucide)", field: "icon", type: "select_icon" },
+                { label: "Chỉ số theo dõi (Metric Key)", field: "metric_key", type: "select_ach_metric" },
                 { label: "Mục tiêu (Target)", field: "target_value", type: "number" },
-              ] as { label: string; field: keyof AdminAchievement; type: string }[]).map(({ label, field, type }) => (
-                <div key={field} className="flex flex-col gap-1.5 border-b pb-4 last:border-0">
-                  <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">{label}</span>
-                  <div className="flex items-center gap-3">
-                    {isEditingAchieve[field] ? (
-                      <input
-                        className="flex-1 bg-transparent border-b border-primary outline-none py-1 focus:border-primary text-sm font-medium"
-                        type={type}
-                        value={editAchieveFields[field] as any || ""}
-                        onChange={(e) => setEditAchieveFields(f => ({
-                          ...f,
-                          [field]: type === "number" ? Number(e.target.value) : e.target.value
-                        }))}
-                        autoFocus
-                      />
-                    ) : (
-                      <p className="flex-1 text-sm font-medium break-all">{String(editAchieveFields[field] ?? "")}</p>
-                    )}
-                    <button
-                      className="text-muted-foreground hover:text-primary transition-colors"
-                      onClick={() => setIsEditingAchieve(e => ({ ...e, [String(field)]: !e[String(field)] }))}>
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
+              ] as { label: string; field: keyof AdminAchievement; type: string }[]).map(({ label, field, type }) => {
+                const metricVal = String(editAchieveFields.metric_key || "");
+                const isCollectionSpecificMetric = metricVal.startsWith(COLLECTION_ITEMS_METRIC_PREFIX);
+                const selectedColId = isCollectionSpecificMetric
+                  ? metricVal.slice(COLLECTION_ITEMS_METRIC_PREFIX.length)
+                  : (collections[0]?.id || "");
+
+                return (
+                  <div key={field} className="flex flex-col gap-1.5 border-b pb-4 last:border-0">
+                    <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">{label}</span>
+                    <div className="flex items-center gap-3">
+                      {isEditingAchieve[field] ? (
+                        type === "select_category" ? (
+                          <select
+                            className="flex-1 bg-background border rounded-md px-2 py-1 text-sm font-medium outline-none"
+                            value={String(editAchieveFields.category ?? "LEARNING")}
+                            onChange={(e) => setEditAchieveFields(f => ({ ...f, category: e.target.value as AdminAchievement["category"] }))}
+                            autoFocus
+                          >
+                            <option value="LEARNING">Học tập (LEARNING)</option>
+                            <option value="STREAK">Chuỗi ngày (STREAK)</option>
+                            <option value="PVP">Thách đấu (PVP)</option>
+                            <option value="COLLECTION">Bộ sưu tập (COLLECTION)</option>
+                          </select>
+                        ) : type === "select_icon" ? (
+                          <select
+                            className="flex-1 bg-background border rounded-md px-2 py-1 text-sm font-medium outline-none"
+                            value={String(editAchieveFields.icon ?? "Trophy")}
+                            onChange={(e) => setEditAchieveFields(f => ({ ...f, icon: e.target.value }))}
+                            autoFocus
+                          >
+                            {GAMIFICATION_ICON_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>{opt.label}</option>
+                            ))}
+                          </select>
+                        ) : type === "select_ach_metric" ? (
+                          <div className="flex-1 flex flex-col gap-2">
+                            <select
+                              className="w-full bg-background border rounded-md px-2 py-1 text-sm font-medium outline-none"
+                              value={isCollectionSpecificMetric ? "__COLLECTION_ITEMS__" : (metricVal || "vocab_studied")}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                if (val === "__COLLECTION_ITEMS__") {
+                                  const firstCol = collections[0];
+                                  setEditAchieveFields(f => ({
+                                    ...f,
+                                    metric_key: firstCol ? `${COLLECTION_ITEMS_METRIC_PREFIX}${firstCol.id}` : "collection_completed",
+                                    target_value: firstCol ? Math.max(1, Number(firstCol.total_items || 1)) : f.target_value,
+                                  }));
+                                } else {
+                                  setEditAchieveFields(f => ({ ...f, metric_key: val }));
+                                }
+                              }}
+                              autoFocus
+                            >
+                              {ACHIEVEMENT_METRIC_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>{opt.label}</option>
+                              ))}
+                              <option value="__COLLECTION_ITEMS__">Tiến độ sở hữu Collection cụ thể</option>
+                              {metricVal && !isCollectionSpecificMetric && !ACHIEVEMENT_METRIC_OPTIONS.some((o) => o.value === metricVal) && (
+                                <option value={metricVal}>{metricVal}</option>
+                              )}
+                            </select>
+                            {isCollectionSpecificMetric && (
+                              <select
+                                className="w-full bg-background border rounded-md px-2 py-1 text-sm font-medium outline-none"
+                                value={selectedColId}
+                                onChange={(e) => {
+                                  const col = collections.find((c) => c.id === e.target.value);
+                                  setEditAchieveFields(f => ({
+                                    ...f,
+                                    metric_key: `${COLLECTION_ITEMS_METRIC_PREFIX}${e.target.value}`,
+                                    target_value: col ? Math.max(1, Number(col.total_items || 1)) : f.target_value,
+                                  }));
+                                }}
+                              >
+                                {collections.map((c) => (
+                                  <option key={c.id} value={c.id}>{c.name} ({c.total_items} vật phẩm)</option>
+                                ))}
+                              </select>
+                            )}
+                          </div>
+                        ) : (
+                          <input
+                            className="flex-1 bg-transparent border-b border-primary outline-none py-1 focus:border-primary text-sm font-medium"
+                            type={type}
+                            value={editAchieveFields[field] as any ?? ""}
+                            onChange={(e) => setEditAchieveFields(f => ({
+                              ...f,
+                              [field]: type === "number" ? Number(e.target.value) : e.target.value
+                            }))}
+                            autoFocus
+                          />
+                        )
+                      ) : (
+                        <p className="flex-1 text-sm font-medium break-all">
+                          {field === "metric_key"
+                            ? getMetricDisplayLabel(editAchieveFields.metric_key, collections)
+                            : String(editAchieveFields[field] ?? "")}
+                        </p>
+                      )}
+                      <button
+                        className="text-muted-foreground hover:text-primary transition-colors"
+                        onClick={() => setIsEditingAchieve(e => ({ ...e, [String(field)]: !e[String(field)] }))}>
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
 
               <div className="grid grid-cols-3 gap-6 border-b pb-4 last:border-0">
                 {([
@@ -1616,7 +1859,7 @@ export function AdminView() {
                         <input
                           className="w-16 bg-transparent border-b border-primary outline-none py-1 focus:border-primary text-sm font-medium"
                           type={type}
-                          value={editAchieveFields[field as keyof AdminAchievement] as any || ""}
+                          value={editAchieveFields[field as keyof AdminAchievement] as any ?? 0}
                           onChange={(e) => setEditAchieveFields(f => ({
                             ...f,
                             [field]: Number(e.target.value)
@@ -1659,6 +1902,19 @@ export function AdminView() {
           </DialogHeader>
           <form onSubmit={handleCreateAchieveSubmit} className="space-y-4 py-2">
             <div className="space-y-2">
+              <label className="text-sm font-medium">Nhóm thành tựu</label>
+              <select
+                className="w-full p-2 rounded-md border bg-background text-sm"
+                value={editAchieveFields.category || achieveTab}
+                onChange={e => setEditAchieveFields(f => ({ ...f, category: e.target.value as AdminAchievement["category"] }))}
+              >
+                <option value="LEARNING">Học tập (LEARNING)</option>
+                <option value="STREAK">Chuỗi ngày (STREAK)</option>
+                <option value="PVP">Thách đấu (PVP)</option>
+                <option value="COLLECTION">Bộ sưu tập (COLLECTION)</option>
+              </select>
+            </div>
+            <div className="space-y-2">
               <label className="text-sm font-medium">Tên thành tựu <span className="text-red-500">*</span></label>
               <input
                 required
@@ -1676,16 +1932,59 @@ export function AdminView() {
                 rows={2}
               />
             </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Metric Key (Hệ thống) <span className="text-red-500">*</span></label>
-              <input
-                required
-                className="w-full p-2 rounded-md border bg-background text-sm"
-                placeholder="VD: lesson_completed, current_streak"
-                value={editAchieveFields.metric_key || ""}
-                onChange={e => setEditAchieveFields(f => ({ ...f, metric_key: e.target.value }))}
-              />
-            </div>
+            {(() => {
+              const rawMetric = editAchieveFields.metric_key || "vocab_studied";
+              const isColSpecific = rawMetric.startsWith(COLLECTION_ITEMS_METRIC_PREFIX);
+              const colId = isColSpecific
+                ? rawMetric.slice(COLLECTION_ITEMS_METRIC_PREFIX.length)
+                : (collections[0]?.id || "");
+              return (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Chỉ số theo dõi (Metric Key) <span className="text-red-500">*</span></label>
+                  <select
+                    required
+                    className="w-full p-2 rounded-md border bg-background text-sm"
+                    value={isColSpecific ? "__COLLECTION_ITEMS__" : rawMetric}
+                    onChange={e => {
+                      const val = e.target.value;
+                      if (val === "__COLLECTION_ITEMS__") {
+                        const firstCol = collections[0];
+                        setEditAchieveFields(f => ({
+                          ...f,
+                          metric_key: firstCol ? `${COLLECTION_ITEMS_METRIC_PREFIX}${firstCol.id}` : "collection_completed",
+                          target_value: firstCol ? Math.max(1, Number(firstCol.total_items || 1)) : f.target_value,
+                        }));
+                      } else {
+                        setEditAchieveFields(f => ({ ...f, metric_key: val }));
+                      }
+                    }}
+                  >
+                    {ACHIEVEMENT_METRIC_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>{opt.label}</option>
+                    ))}
+                    <option value="__COLLECTION_ITEMS__">Tiến độ sở hữu Collection cụ thể</option>
+                  </select>
+                  {isColSpecific && collections.length > 0 && (
+                    <select
+                      className="w-full p-2 rounded-md border bg-background text-sm mt-2"
+                      value={colId}
+                      onChange={e => {
+                        const col = collections.find((c) => c.id === e.target.value);
+                        setEditAchieveFields(f => ({
+                          ...f,
+                          metric_key: `${COLLECTION_ITEMS_METRIC_PREFIX}${e.target.value}`,
+                          target_value: col ? Math.max(1, Number(col.total_items || 1)) : f.target_value,
+                        }));
+                      }}
+                    >
+                      {collections.map((c) => (
+                        <option key={c.id} value={c.id}>{c.name} ({c.total_items} vật phẩm)</option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              );
+            })()}
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <label className="text-sm font-medium">Mục tiêu (Target) <span className="text-red-500">*</span></label>
@@ -1700,12 +1999,15 @@ export function AdminView() {
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-medium">Icon (Lucide)</label>
-                <input
+                <select
                   className="w-full p-2 rounded-md border bg-background text-sm"
-                  placeholder="Trophy"
-                  value={editAchieveFields.icon || ""}
+                  value={editAchieveFields.icon || "Trophy"}
                   onChange={e => setEditAchieveFields(f => ({ ...f, icon: e.target.value }))}
-                />
+                >
+                  {GAMIFICATION_ICON_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
               </div>
             </div>
             <div className="grid grid-cols-3 gap-4">
@@ -1715,7 +2017,7 @@ export function AdminView() {
                   type="number"
                   min="0"
                   className="w-full p-2 rounded-md border bg-background text-sm"
-                  value={editAchieveFields.reward_coin || 0}
+                  value={editAchieveFields.reward_coin ?? 0}
                   onChange={e => setEditAchieveFields(f => ({ ...f, reward_coin: Number(e.target.value) }))}
                 />
               </div>
@@ -1725,7 +2027,7 @@ export function AdminView() {
                   type="number"
                   min="0"
                   className="w-full p-2 rounded-md border bg-background text-sm"
-                  value={editAchieveFields.reward_diamond || 0}
+                  value={editAchieveFields.reward_diamond ?? 10}
                   onChange={e => setEditAchieveFields(f => ({ ...f, reward_diamond: Number(e.target.value) }))}
                 />
               </div>
@@ -1735,7 +2037,7 @@ export function AdminView() {
                   type="number"
                   min="0"
                   className="w-full p-2 rounded-md border bg-background text-sm"
-                  value={editAchieveFields.reward_exp || 0}
+                  value={editAchieveFields.reward_exp ?? 0}
                   onChange={e => setEditAchieveFields(f => ({ ...f, reward_exp: Number(e.target.value) }))}
                 />
               </div>
@@ -1749,6 +2051,32 @@ export function AdminView() {
             </div>
           </form>
         </DialogContent>
+      </Dialog>
+
+      {/* ── CONFIRM DELETE MODAL (GOAL / ACHIEVEMENT) ── */}
+      <Dialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open && !saving) setDeleteTarget(null); }}>
+        {deleteTarget && (
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-destructive">
+                <Trash2 className="w-5 h-5" />
+                Xác nhận xóa {deleteTarget.kind === "goal" ? "nhiệm vụ" : "thành tựu"}
+              </DialogTitle>
+              <DialogDescription>
+                Thao tác này sẽ xóa vĩnh viễn mục "{deleteTarget.title}" và dữ liệu tiến độ liên quan của học viên.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter className="gap-2 sm:gap-2">
+              <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={saving}>
+                Hủy
+              </Button>
+              <Button variant="destructive" onClick={handleConfirmDelete} disabled={saving}>
+                {saving && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />}
+                Xóa vĩnh viễn
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
       </Dialog>
       {/* ── CREATE ITEM MODAL ── */}
       <Dialog open={isCreatingItem} onOpenChange={(open) => {

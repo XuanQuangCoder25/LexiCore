@@ -331,15 +331,37 @@ export const purchaseItem = async (
             const collectionId = item.collection_id;
             const [countRows] = await pool.execute(
                 `SELECT
-                   (SELECT COUNT(*) FROM items WHERE collection_id = ?) AS total_items,
+                   (SELECT COUNT(*) FROM items WHERE collection_id = ? AND is_active = TRUE) AS total_items,
                    (SELECT COUNT(DISTINCT ui.item_id) FROM user_items ui
                     JOIN items i ON ui.item_id = i.id
-                    WHERE i.collection_id = ? AND ui.user_id = ?) AS owned_items`,
+                    WHERE i.collection_id = ? AND ui.user_id = ? AND ui.quantity > 0 AND i.is_active = TRUE) AS owned_items`,
                 [collectionId, collectionId, userId]
             );
             const { total_items, owned_items } = (countRows as any[])[0];
-            if (total_items > 0 && owned_items >= total_items) {
-                await updateAchievementProgress(userId, 'collection_completed', 1);
+            const ownedNum = Number(owned_items || 0);
+            const totalNum = Number(total_items || 0);
+
+            // Đồng bộ tiến độ sở hữu riêng cho bộ sưu tập vừa mua vật phẩm
+            await setAchievementProgress(userId, `collection_items:${collectionId}`, ownedNum);
+            await updateGoalProgress(userId, `collection_items:${collectionId}`, 1);
+
+            if (totalNum > 0 && ownedNum >= totalNum) {
+                const [completedColsRows] = await pool.execute(
+                    `SELECT COUNT(*) AS completed_cnt FROM (
+                        SELECT c.id,
+                               COUNT(DISTINCT i.id) AS total_cnt,
+                               COUNT(DISTINCT ui.item_id) AS owned_cnt
+                        FROM collections c
+                        JOIN items i ON i.collection_id = c.id AND i.is_active = TRUE
+                        LEFT JOIN user_items ui ON ui.item_id = i.id AND ui.user_id = ? AND ui.quantity > 0
+                        WHERE c.is_deleted = FALSE
+                        GROUP BY c.id
+                        HAVING total_cnt > 0 AND owned_cnt >= total_cnt
+                    ) sub`,
+                    [userId]
+                );
+                const completedCnt = Number((completedColsRows as any[])[0]?.completed_cnt || 1);
+                await setAchievementProgress(userId, 'collection_completed', completedCnt);
                 await updateGoalProgress(userId, 'collection_completed', 1);
             }
         }

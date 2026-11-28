@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef } from "react";
-import { motion } from "motion/react";
+import { motion, AnimatePresence } from "motion/react";
 import { toast } from "sonner";
 import { Card, CardContent } from "../ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
+import { SegmentedTabBar, UnderlineTabBar } from "../ui/segmented-tabs";
 import { Progress } from "../ui/progress";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 import {
@@ -13,7 +14,7 @@ import {
   Target,
   Award,
   Image as ImageIcon,
-  Coins,
+  CircleDollarSign,
   Zap,
   CalendarDays,
   CalendarRange,
@@ -28,11 +29,11 @@ import {
   Crown,
   Medal,
   Lock,
+  Unlock,
   BookImage,
   Loader2,
   MoveLeft,
-  Store,
-  Sparkles,
+  ArrowRight,
 } from "lucide-react";
 import { getRankBadgeUrl, formatRankName, optimizeAvatarUrl } from "../../services/arena-service";
 import { getNameGradientClass, getVipAvatarFrameClass, getEliteRowHighlightClass } from "../../utils/vipStyling";
@@ -65,12 +66,15 @@ interface Achievement {
   icon: string;
   category: "LEARNING" | "STREAK" | "PVP" | "COLLECTION";
   target_value: number;
+  metric_key?: string;
   reward_coin: number;
   reward_diamond: number;
   reward_exp: number;
   current_progress: number;
   is_unlocked: number;
   unlocked_at: string | null;
+  is_claimed?: number;
+  claimed_at?: string | null;
 }
 
 interface LeaderboardUser {
@@ -139,6 +143,41 @@ function getCollectionItemState(
   };
 }
 
+/** Anti-spoiler Mystery Vault placeholder when an item has not yet met level requirements. */
+function MysteryLockedArtwork({
+  themeColor,
+  aspectClass,
+  compact = false,
+}: {
+  themeColor?: string;
+  aspectClass: string;
+  compact?: boolean;
+}) {
+  const accent = themeColor || "#475569";
+  return (
+    <div
+      className={`relative w-full overflow-hidden rounded-xl border border-border/60 flex flex-col items-center justify-center text-center select-none ${aspectClass}`}
+      style={{
+        background: `radial-gradient(circle at 30% 20%, ${accent}28, transparent 65%), linear-gradient(135deg, rgba(15,23,42,0.88), rgba(30,41,59,0.92))`,
+      }}
+    >
+      <div
+        className="absolute inset-2 rounded-lg border border-dashed border-white/15 pointer-events-none"
+        aria-hidden="true"
+      />
+      <div
+        className={`relative z-10 rounded-full bg-white/10 border border-white/20 backdrop-blur-sm flex items-center justify-center text-white/90 shadow-md ${compact ? "h-10 w-10 mb-2" : "h-12 w-12 mb-2.5"
+          }`}
+      >
+        <Lock className={compact ? "w-4 h-4" : "w-5 h-5"} />
+      </div>
+      <p className={`relative z-10 font-bold text-white/95 px-2 ${compact ? "text-xs" : "text-sm"}`}>
+        Vật phẩm bí ẩn
+      </p>
+    </div>
+  );
+}
+
 export function AchievementsView() {
   const [activeHubTab, setActiveHubTab] = useState("quests");
   const [quests, setQuests] = useState<Quest[]>([]);
@@ -167,6 +206,10 @@ export function AchievementsView() {
   const [collectionItems, setCollectionItems] = useState<CollectionItem[]>([]);
   const [loadingItems, setLoadingItems] = useState(false);
   const [equippingItemId, setEquippingItemId] = useState<string | null>(null);
+
+  // Achievement Claim Modal State
+  const [confirmAchievement, setConfirmAchievement] = useState<Achievement | null>(null);
+  const [claimingAchievementId, setClaimingAchievementId] = useState<string | null>(null);
 
   useEffect(() => {
     return () => {
@@ -272,7 +315,6 @@ export function AchievementsView() {
       const currentIds = unlockedNow.map((a) => a.achievement_id);
 
       if (rawSeen === null) {
-        // First time initializing snapshot on this device — silently record without false confetti burst
         localStorage.setItem(storageKey, JSON.stringify(currentIds));
         return;
       }
@@ -364,6 +406,16 @@ export function AchievementsView() {
       const data = await res.json();
       if (data.success) {
         fetchQuests();
+        if (data.coin_balance !== undefined || data.diamond_balance !== undefined) {
+          window.dispatchEvent(
+            new CustomEvent("wallet-balance-change", {
+              detail: {
+                coinBalance: data.coin_balance,
+                diamondBalance: data.diamond_balance,
+              },
+            })
+          );
+        }
         toast.success(`Tuyệt vời! Bạn nhận được ${data.reward_coin} Coin và ${data.reward_exp} EXP.`);
       } else {
         toast.error(data.message || "Lỗi khi nhận thưởng.");
@@ -371,6 +423,59 @@ export function AchievementsView() {
     } catch (e) {
       console.error(e);
       toast.error("Đã xảy ra lỗi hệ thống.");
+    }
+  };
+
+  const handleConfirmClaimAchievement = async () => {
+    if (!confirmAchievement || claimingAchievementId) return;
+    const targetAch = confirmAchievement;
+    setClaimingAchievementId(targetAch.achievement_id);
+    try {
+      const res = await fetch(`/api/gamification/achievements/claim/${targetAch.achievement_id}`, {
+        method: "POST",
+        credentials: "include",
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setAchievements((prev) =>
+          prev.map((item) =>
+            item.achievement_id === targetAch.achievement_id
+              ? { ...item, is_unlocked: 1, is_claimed: 1, claimed_at: new Date().toISOString() }
+              : item
+          )
+        );
+        setConfirmAchievement(null);
+        triggerAchievementConfetti();
+
+        if (data.coin_balance !== undefined || data.diamond_balance !== undefined) {
+          window.dispatchEvent(
+            new CustomEvent("wallet-balance-change", {
+              detail: {
+                coinBalance: data.coin_balance,
+                diamondBalance: data.diamond_balance,
+              },
+            })
+          );
+        }
+
+        const rewardParts: string[] = [];
+        if (Number(data.reward_diamond || 0) > 0) rewardParts.push(`${data.reward_diamond} Kim cương`);
+        if (Number(data.reward_coin || 0) > 0) rewardParts.push(`${data.reward_coin} Coin`);
+        if (Number(data.reward_exp || 0) > 0) rewardParts.push(`${data.reward_exp} EXP`);
+
+        toast.success(
+          rewardParts.length > 0
+            ? `Chúc mừng! Bạn đã nhận ${rewardParts.join(", ")}.`
+            : "Nhận thưởng thành tựu thành công!"
+        );
+      } else {
+        toast.error(data.message || "Không thể nhận thưởng thành tựu.");
+      }
+    } catch (e) {
+      console.error(e);
+      toast.error("Không thể kết nối máy chủ.");
+    } finally {
+      setClaimingAchievementId(null);
     }
   };
 
@@ -387,6 +492,8 @@ export function AchievementsView() {
       case "BookImage": return <BookImage className="w-5 h-5" />;
       case "Flame": return <Flame className="w-5 h-5" />;
       case "Users": return <Users className="w-5 h-5" />;
+      case "CalendarDays": return <CalendarDays className="w-5 h-5" />;
+      case "Gem": return <Gem className="w-5 h-5" />;
       default: return <Target className="w-5 h-5" />;
     }
   };
@@ -399,18 +506,16 @@ export function AchievementsView() {
     return (
       <Card
         key={quest.user_goal_id}
-        className={`flex flex-col transition-all duration-300 ${
-          isClaimed ? "opacity-60 bg-gray-50 dark:bg-gray-900" : "hover:shadow-md"
-        }`}
+        className={`flex flex-col transition-all duration-300 ${isClaimed ? "opacity-60 bg-gray-50 dark:bg-gray-900" : "hover:shadow-md"
+          }`}
       >
         <CardContent className="p-4 flex flex-col h-full justify-between gap-3">
           <div className="flex items-start gap-3">
             <div
-              className={`p-2 rounded-lg shrink-0 ${
-                isCompleted && !isClaimed
-                  ? "bg-green-100 text-green-600 dark:bg-green-900/40 dark:text-green-400"
-                  : "bg-blue-100 text-blue-600 dark:bg-blue-900/40 dark:text-blue-400"
-              }`}
+              className={`p-2 rounded-lg shrink-0 ${isCompleted && !isClaimed
+                ? "bg-green-100 text-green-600 dark:bg-green-900/40 dark:text-green-400"
+                : "bg-blue-100 text-blue-600 dark:bg-blue-900/40 dark:text-blue-400"
+                }`}
             >
               {getIcon(quest.icon)}
             </div>
@@ -430,25 +535,24 @@ export function AchievementsView() {
             <Progress value={progressPercent} className="h-2 bg-secondary" indicatorClassName={isCompleted ? "bg-green-500" : ""} />
           </div>
 
-          <div className="flex items-center justify-between gap-2 mt-2 pt-3 border-t border-border">
-            <div className="flex items-center gap-1.5 text-xs font-bold">
-              <span className="inline-flex items-center text-yellow-600 bg-yellow-100 dark:bg-yellow-900/30 dark:text-yellow-400 px-2.5 py-1 rounded-lg tabular-nums">
-                <Coins className="w-3.5 h-3.5 mr-1 shrink-0" /> {quest.reward_coin}
+          <div className="flex items-center justify-between gap-2.5 mt-2 pt-3 border-t border-border">
+            <div className="flex items-center gap-2 text-sm font-bold">
+              <span className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-emerald-500/20 text-emerald-600 bg-emerald-500/10 dark:text-emerald-400 tabular-nums">
+                <CircleDollarSign className="w-4 h-4 shrink-0" /> {quest.reward_coin}
               </span>
-              <span className="inline-flex items-center text-blue-600 bg-blue-100 dark:bg-blue-900/30 dark:text-blue-400 px-2.5 py-1 rounded-lg tabular-nums">
-                <Zap className="w-3.5 h-3.5 mr-1 shrink-0" /> {quest.reward_exp}
+              <span className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-blue-500/20 text-blue-600 bg-blue-500/10 dark:text-blue-400 tabular-nums">
+                <Zap className="w-4 h-4 shrink-0" /> {quest.reward_exp}
               </span>
             </div>
             <Button
               size="sm"
-              className={`text-sm h-9 px-5 rounded-full font-semibold transition-all ${
-                isCompleted && !isClaimed ? "animate-pulse" : ""
-              }`}
+              className={`text-sm h-9 px-5 rounded-full font-semibold transition-all shrink-0 ${isCompleted && !isClaimed ? "animate-pulse" : ""
+                }`}
               disabled={!isCompleted || isClaimed}
               variant={isClaimed ? "secondary" : isCompleted ? "default" : "outline"}
               onClick={() => handleClaim(quest.user_goal_id)}
             >
-              {isClaimed ? "Claimed" : "Claim"}
+              {isClaimed ? "Đã nhận" : "Nhận thưởng"}
             </Button>
           </div>
         </CardContent>
@@ -462,72 +566,54 @@ export function AchievementsView() {
   const filteredAchievements =
     activeCategory === "ALL" ? achievements : achievements.filter((a) => a.category === activeCategory);
 
-  const unlockedAchievements = achievements.filter((a) => a.is_unlocked === 1);
+  const categoryTabs = [
+    { value: "ALL", label: "Tất cả" },
+    { value: "LEARNING", label: "Học tập" },
+    { value: "STREAK", label: "Chuỗi ngày" },
+    { value: "PVP", label: "Thi đấu" },
+    { value: "COLLECTION", label: "Bộ sưu tập" },
+  ];
 
-  const categories = [
-    { id: "ALL", label: "Tất cả" },
-    { id: "LEARNING", label: "Học tập" },
-    { id: "STREAK", label: "Chuỗi ngày" },
-    { id: "PVP", label: "Thi đấu" },
-    { id: "COLLECTION", label: "Bộ sưu tập" },
+  const mainHubTabs = [
+    { value: "quests", label: "Quests", icon: Target },
+    { value: "achievements", label: "Achievements", icon: Award },
+    { value: "collections", label: "Collections", icon: BookImage },
+    { value: "leaderboard", label: "Leaderboard", icon: Trophy },
   ];
 
   return (
     <div className="space-y-6">
-      {/* Header + Compact Unlocked Badges Summary Strip */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold">Gamification Hub</h1>
-          <p className="text-muted-foreground">Track your quests, achievements, and collections</p>
-        </div>
-
-        {!loadingAchievements && achievements.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setActiveHubTab("achievements")}
-            className="flex items-center gap-3 px-4 py-2.5 rounded-2xl border bg-card hover:bg-muted/40 transition-colors shadow-xs w-fit text-left"
-          >
-            <div className="flex items-center -space-x-1.5">
-              {unlockedAchievements.slice(0, 4).map((badgeItem) => (
-                <motion.div
-                  key={badgeItem.achievement_id}
-                  whileHover={{ scale: 1.15, zIndex: 10 }}
-                  transition={{ duration: 0.15 }}
-                  title={badgeItem.title}
-                  className="h-8 w-8 rounded-full border-2 border-background bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shadow-xs"
-                >
-                  {getIcon(badgeItem.icon)}
-                </motion.div>
-              ))}
-              {unlockedAchievements.length === 0 && (
-                <div className="h-8 w-8 rounded-full border-2 border-background bg-muted text-muted-foreground flex items-center justify-center">
-                  <Sparkles className="w-4 h-4" />
-                </div>
-              )}
-            </div>
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Thành tựu của bạn
-              </p>
-              <p className="text-sm font-bold text-foreground tabular-nums">
-                {unlockedAchievements.length}/{achievements.length} huy hiệu đã mở
-              </p>
-            </div>
-          </button>
-        )}
+      {/* Header */}
+      <div>
+        <h1 className="text-3xl font-bold">Gamification Hub</h1>
+        <p className="text-muted-foreground">Track your quests, achievements, and collections</p>
       </div>
 
-      {/* Main Content Tabs */}
-      <Tabs value={activeHubTab} onValueChange={setActiveHubTab} className="space-y-6">
-        <TabsList className="grid w-full grid-cols-4">
-          <TabsTrigger value="quests">Quests</TabsTrigger>
-          <TabsTrigger value="achievements">Achievements</TabsTrigger>
-          <TabsTrigger value="collections">Collections</TabsTrigger>
-          <TabsTrigger value="leaderboard">Leaderboard</TabsTrigger>
-        </TabsList>
+      {/* Smooth Sliding Main Navigation Tabs (matching ProfileView) */}
+      <SegmentedTabBar
+        variant="profile"
+        layoutId="gamification-hub-tabs-pill"
+        value={activeHubTab}
+        onChange={(tab) => {
+          setActiveHubTab(tab);
+          if (tab === "achievements") fetchAchievements();
+          else if (tab === "quests") fetchQuests();
+          else if (tab === "collections") fetchCollections();
+        }}
+        tabs={mainHubTabs}
+      />
 
-        {/* Quests Tab */}
-        <TabsContent value="quests" className="space-y-6">
+      {/* Animated Tab Panels */}
+      <AnimatePresence mode="wait">
+        {activeHubTab === "quests" && (
+          <motion.div
+            key="hub-tab-quests"
+            initial={{ opacity: 0, x: 16 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -16 }}
+            transition={{ duration: 0.25, ease: "easeOut" }}
+            className="space-y-6"
+          >
           {loading ? (
             <div className="text-center py-12 text-muted-foreground animate-pulse">Đang tải nhiệm vụ...</div>
           ) : (
@@ -567,32 +653,37 @@ export function AchievementsView() {
               </Card>
             </div>
           )}
-        </TabsContent>
+          </motion.div>
+        )}
 
-        {/* Achievements Tab */}
-        <TabsContent value="achievements" className="space-y-6">
-          <div className="flex items-center gap-2 overflow-x-auto pb-2">
-            {categories.map((cat) => (
-              <Badge
-                key={cat.id}
-                variant={activeCategory === cat.id ? "default" : "outline"}
-                className="cursor-pointer hover:bg-primary/80"
-                onClick={() => setActiveCategory(cat.id)}
-              >
-                {cat.label}
-              </Badge>
-            ))}
-          </div>
+        {activeHubTab === "achievements" && (
+          <motion.div
+            key="hub-tab-achievements"
+            initial={{ opacity: 0, x: 16 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -16 }}
+            transition={{ duration: 0.25, ease: "easeOut" }}
+            className="space-y-6"
+          >
+            <UnderlineTabBar
+              layoutId="achievements-category-underline"
+              value={activeCategory}
+              onChange={setActiveCategory}
+              tabs={categoryTabs}
+            />
 
           {loadingAchievements ? (
             <div className="text-center py-12 text-muted-foreground animate-pulse">Đang tải thành tựu...</div>
           ) : filteredAchievements.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" style={{ perspective: "1000px" }}>
               {filteredAchievements.map((ach) => {
-                const isUnlocked = ach.is_unlocked === 1;
-                const isFreshlyUnlocked = isUnlocked && newlyUnlockedIds.has(ach.achievement_id);
                 const targetVal = Math.max(1, Number(ach.target_value || 1));
-                const progressPercent = Math.min(100, (Number(ach.current_progress || 0) / targetVal) * 100);
+                const currentVal = Number(ach.current_progress || 0);
+                const isUnlocked = ach.is_unlocked === 1 || currentVal >= targetVal;
+                const isClaimed = isUnlocked && Number(ach.is_claimed || 0) === 1;
+                const isClaimable = isUnlocked && !isClaimed;
+                const isFreshlyUnlocked = isUnlocked && newlyUnlockedIds.has(ach.achievement_id);
+                const progressPercent = isUnlocked ? 100 : Math.min(99, (currentVal / targetVal) * 100);
 
                 return (
                   <motion.div
@@ -603,92 +694,97 @@ export function AchievementsView() {
                     className="h-full"
                   >
                     <Card
-                      className={`h-full transition-all duration-300 hover:shadow-lg ${
-                        isUnlocked
-                          ? "border-emerald-500/45 bg-emerald-500/[0.04] shadow-[0_0_22px_-8px_rgba(16,185,129,0.32)]"
-                          : "border-border bg-card"
-                      }`}
+                      className={`h-full transition-all duration-300 ${isClaimable
+                        ? "achievement-unclaimed-card border-amber-400/75 dark:border-amber-400/60 bg-gradient-to-br from-amber-500/[0.08] via-emerald-500/[0.04] to-card hover:shadow-lg"
+                        : isClaimed
+                          ? "border-emerald-500/35 bg-card hover:shadow-md"
+                          : "border-border bg-card hover:shadow-md"
+                        }`}
                     >
-                      <CardContent className="p-5 flex flex-col h-full justify-between gap-4">
+                      <CardContent className="relative z-10 p-5 flex flex-col h-full justify-between gap-4">
                         <div className="flex items-start justify-between gap-3">
-                          {/* Icon frame: grayscale + subtle blur ONLY on icon when locked, crisp text preserved */}
-                          <div className="relative shrink-0">
-                            <div
-                              className={`inline-flex items-center justify-center p-3 rounded-xl transition-all ${
-                                isUnlocked
-                                  ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 ring-1 ring-emerald-500/25"
-                                  : "bg-secondary/90 text-muted-foreground grayscale blur-[0.4px] opacity-75"
+                          <div
+                            className={`inline-flex items-center justify-center p-3 rounded-xl transition-all shrink-0 ${isClaimable
+                              ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 ring-1 ring-amber-400/40"
+                              : isClaimed
+                                ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 ring-1 ring-emerald-500/25"
+                                : "bg-secondary text-muted-foreground"
                               }`}
-                            >
-                              {getIcon(ach.icon)}
-                            </div>
-                            {!isUnlocked && (
-                              <span
-                                title="Chưa mở khóa"
-                                className="absolute -bottom-1 -right-1 h-5 w-5 rounded-full bg-background border border-border flex items-center justify-center shadow-xs"
-                              >
-                                <Lock className="w-3 h-3 text-muted-foreground" />
-                              </span>
-                            )}
+                          >
+                            {getIcon(ach.icon)}
                           </div>
 
-                          <div className="flex items-center gap-2.5">
-                            {isUnlocked ? (
-                              <Badge className="bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/20 dark:bg-emerald-500/20 dark:text-emerald-300 border border-emerald-500/25">
-                                Đã mở khóa
-                              </Badge>
-                            ) : (
-                              <AchievementProgressRing percent={progressPercent} size={48} strokeWidth={4} />
-                            )}
-                          </div>
+                          <AchievementProgressRing
+                            percent={progressPercent}
+                            isUnlocked={isUnlocked}
+                            size={48}
+                            strokeWidth={4}
+                          />
                         </div>
 
                         <div>
                           <h3
-                            className={`font-semibold mb-1 leading-tight ${
-                              isUnlocked ? "text-emerald-700 dark:text-emerald-400" : "text-foreground"
-                            }`}
+                            className={`font-semibold mb-1 leading-tight ${isClaimable
+                              ? "text-amber-700 dark:text-amber-300"
+                              : isClaimed
+                                ? "text-emerald-700 dark:text-emerald-400"
+                                : "text-foreground"
+                              }`}
                           >
                             {ach.title}
                           </h3>
                           <p className="text-xs text-muted-foreground line-clamp-2 min-h-[32px]">{ach.description}</p>
                         </div>
 
-                        {isUnlocked ? (
-                          <div className="space-y-3 mt-auto">
-                            <div className="flex items-center text-xs text-muted-foreground gap-1.5">
-                              <CheckCircle className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                              <span>
-                                Đạt được ngày{" "}
-                                {ach.unlocked_at ? new Date(ach.unlocked_at).toLocaleDateString("vi-VN") : "Gần đây"}
+                        <div className="space-y-3 mt-auto">
+                          <div className="flex items-center justify-between text-xs pt-3 border-t border-border/60">
+                            {isClaimed ? (
+                              <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-600 dark:text-emerald-400">
+                                <CheckCircle className="w-3.5 h-3.5 shrink-0" />
+                                Đã nhận thưởng
                               </span>
-                            </div>
-                            <div className="flex flex-wrap gap-1.5 text-xs font-bold pt-2 border-t border-border/60">
-                              {ach.reward_coin > 0 && (
-                                <span className="flex items-center text-amber-600 bg-amber-500/10 dark:text-amber-400 px-2 py-1 rounded-md">
-                                  <Coins className="w-3.5 h-3.5 mr-1" /> {ach.reward_coin}
+                            ) : isClaimable ? (
+                              <span className="font-semibold text-amber-600 dark:text-amber-400">
+                                Hoàn thành mục tiêu
+                              </span>
+                            ) : (
+                              <span className="font-medium text-muted-foreground">Mục tiêu tiến trình</span>
+                            )}
+                            <span className="font-bold tabular-nums text-foreground">
+                              {Math.min(currentVal, targetVal)} / {targetVal}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2">
+                            <div className={`flex flex-wrap gap-1.5 text-xs font-bold ${!isUnlocked ? "opacity-80" : ""}`}>
+                              {ach.reward_diamond > 0 && (
+                                <span className="inline-flex items-center text-fuchsia-600 bg-fuchsia-500/10 border border-fuchsia-500/20 dark:text-fuchsia-400 px-2.5 py-1 rounded-lg tabular-nums">
+                                  <Gem className="w-3.5 h-3.5 mr-1 shrink-0" /> {ach.reward_diamond}
                                 </span>
                               )}
-                              {ach.reward_diamond > 0 && (
-                                <span className="flex items-center text-fuchsia-600 bg-fuchsia-500/10 dark:text-fuchsia-400 px-2 py-1 rounded-md">
-                                  <Gem className="w-3.5 h-3.5 mr-1" /> {ach.reward_diamond}
+                              {ach.reward_coin > 0 && (
+                                <span className="inline-flex items-center text-emerald-600 bg-emerald-500/10 border border-emerald-500/20 dark:text-emerald-400 px-2.5 py-1 rounded-lg tabular-nums">
+                                  <CircleDollarSign className="w-3.5 h-3.5 mr-1 shrink-0" /> {ach.reward_coin}
                                 </span>
                               )}
                               {ach.reward_exp > 0 && (
-                                <span className="flex items-center text-blue-600 bg-blue-500/10 dark:text-blue-400 px-2 py-1 rounded-md">
-                                  <Zap className="w-3.5 h-3.5 mr-1" /> {ach.reward_exp}
+                                <span className="inline-flex items-center text-blue-600 bg-blue-500/10 border border-blue-500/20 dark:text-blue-400 px-2.5 py-1 rounded-lg tabular-nums">
+                                  <Zap className="w-3.5 h-3.5 mr-1 shrink-0" /> {ach.reward_exp}
                                 </span>
                               )}
                             </div>
+
+                            {isClaimable && (
+                              <Button
+                                size="sm"
+                                className="h-9 px-4 rounded-full font-semibold bg-amber-500 hover:bg-amber-600 text-white shadow-sm shrink-0"
+                                onClick={() => setConfirmAchievement(ach)}
+                              >
+                                Nhận thưởng
+                              </Button>
+                            )}
                           </div>
-                        ) : (
-                          <div className="flex items-center justify-between pt-3 border-t border-border/60 text-xs font-medium mt-auto">
-                            <span className="text-muted-foreground">Mục tiêu tiến trình</span>
-                            <span className="font-bold tabular-nums text-foreground">
-                              {ach.current_progress} / {ach.target_value}
-                            </span>
-                          </div>
-                        )}
+                        </div>
                       </CardContent>
                     </Card>
                   </motion.div>
@@ -700,10 +796,18 @@ export function AchievementsView() {
               Chưa có thành tựu nào trong danh mục này.
             </div>
           )}
-        </TabsContent>
+          </motion.div>
+        )}
 
-        {/* Collections Tab */}
-        <TabsContent value="collections" className="space-y-6">
+        {activeHubTab === "collections" && (
+          <motion.div
+            key="hub-tab-collections"
+            initial={{ opacity: 0, x: 16 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -16 }}
+            transition={{ duration: 0.25, ease: "easeOut" }}
+            className="space-y-6"
+          >
           {selectedCollection ? (
             /* ─── MÀN HÌNH CHI TIẾT BỘ SƯU TẬP ─── */
             <div className="space-y-6 animate-in fade-in duration-300">
@@ -745,12 +849,13 @@ export function AchievementsView() {
                         </span>
                         {colUnlocked ? (
                           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/25 text-emerald-200 backdrop-blur-md border border-emerald-400/35">
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                            <Unlock className="w-3 h-3" />
                             Đã mở khóa
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/25 text-amber-200 backdrop-blur-md border border-amber-400/35">
-                            <Lock className="w-3 h-3" /> Chưa mở khóa
+                            <Lock className="w-3 h-3" />
+                            Chưa mở khóa
                           </span>
                         )}
                       </div>
@@ -764,7 +869,7 @@ export function AchievementsView() {
                         </p>
                       </div>
 
-                      {/* Cohesive Glass Progress Pill */}
+                      {/* Frosted Glass Progress Pill */}
                       <div className="bg-black/35 backdrop-blur-md border border-white/15 rounded-xl px-4 py-3 space-y-2 max-w-md shadow-lg">
                         <div className="flex items-center justify-between gap-3 text-xs font-semibold">
                           <span className="text-white/85">Tiến độ thu thập</span>
@@ -796,11 +901,10 @@ export function AchievementsView() {
                 </div>
               ) : (
                 <div className="space-y-10">
-                  {/* ─── PHẦN 1: ẢNH ĐẠI DIỆN (AVATARS) - TỈ LỆ 1:1 ─── */}
+                  {/* ─── PHẦN 1: ẢNH ĐẠI DIỆN (AVATARS) - TỈ LỆ 1:1 (6 cột desktop) ─── */}
                   <div className="space-y-4">
                     <div className="flex items-center gap-2 border-b pb-2.5">
-                      <Users className="w-5 h-5 text-primary" />
-                      <h3 className="text-lg font-bold">Ảnh Đại Diện (Avatars)</h3>
+                      <h3 className="text-lg font-bold">Avatars</h3>
                       <Badge variant="outline" className="text-[11px] font-normal text-muted-foreground">
                         Tỉ lệ 1:1
                       </Badge>
@@ -809,7 +913,7 @@ export function AchievementsView() {
                       </Badge>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
                       {collectionItems
                         .filter((i) => i.type === "AVATAR")
                         .map((avatar) => {
@@ -818,65 +922,54 @@ export function AchievementsView() {
                             selectedCollection,
                             userLevel
                           );
-                          const isDiamond = String(avatar.price_type || "COIN").toUpperCase() === "DIAMOND";
 
                           return (
                             <Card
                               key={avatar.id}
-                              className={`overflow-hidden transition-all duration-300 hover:shadow-md flex flex-col justify-between p-3.5 gap-3 ${
-                                avatar.is_equipped === 1
-                                  ? "border-2 border-emerald-500/60 ring-2 ring-emerald-500/15"
-                                  : state === "OWNED"
-                                    ? "border-border"
-                                    : state === "UNLOCKED_UNOWNED"
-                                      ? "border-border/90"
-                                      : "border-border/70 bg-muted/20"
-                              }`}
+                              className={`overflow-hidden transition-all duration-300 hover:shadow-md flex flex-col justify-between p-3 gap-2.5 ${avatar.is_equipped === 1
+                                ? "border-2 border-emerald-500/60 ring-2 ring-emerald-500/15"
+                                : "border-border"
+                                }`}
                             >
-                              {/* Clean 1:1 Artwork */}
-                              <div className="relative aspect-square w-full rounded-xl overflow-hidden bg-muted/30 group">
-                                <img
-                                  src={avatar.image_url}
-                                  alt={avatar.name}
-                                  referrerPolicy="no-referrer"
-                                  className={`w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 ${
-                                    state === "LOCKED" ? "grayscale-[75%] opacity-75" : ""
-                                  }`}
+                              {/* 1:1 Clean Artwork or Anti-Spoiler Mystery Card when LOCKED */}
+                              {state === "LOCKED" ? (
+                                <MysteryLockedArtwork
+                                  themeColor={selectedCollection.theme_color}
+                                  aspectClass="aspect-square"
+                                  compact
                                 />
-                                {state === "LOCKED" && (
-                                  <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-full bg-black/65 backdrop-blur-xs text-white px-2 py-0.5 text-[10px] font-semibold">
-                                    <Lock className="w-2.5 h-2.5" /> Cấp {requiredLevel}
-                                  </span>
-                                )}
-                              </div>
+                              ) : (
+                                <div className="relative aspect-square w-full rounded-xl overflow-hidden bg-muted/30 group">
+                                  <img
+                                    src={avatar.image_url}
+                                    alt={avatar.name}
+                                    referrerPolicy="no-referrer"
+                                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                  />
+                                </div>
+                              )}
 
-                              {/* Title + 3-state status */}
+                              {/* Title + Non-duplicative 3-State Status Line */}
                               <div className="text-center space-y-1">
                                 <h5 className="font-bold text-sm truncate" title={avatar.name}>
-                                  {avatar.name}
+                                  {state === "LOCKED" ? "Avatar bí ẩn" : avatar.name}
                                 </h5>
                                 {state === "OWNED" ? (
                                   <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
                                     Đã sở hữu
                                   </p>
                                 ) : state === "UNLOCKED_UNOWNED" ? (
-                                  <p className="text-[11px] font-medium text-sky-600 dark:text-sky-400 flex items-center justify-center gap-1">
-                                    <span>Đã mở khóa •</span>
-                                    <span className="inline-flex items-center gap-0.5 font-bold tabular-nums">
-                                      {avatar.price.toLocaleString("vi-VN")}{" "}
-                                      {isDiamond ? (
-                                        <Gem className="w-3 h-3 text-fuchsia-500" />
-                                      ) : (
-                                        <Coins className="w-3 h-3 text-amber-500" />
-                                      )}
-                                    </span>
+                                  <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                                    Chưa sở hữu
                                   </p>
                                 ) : (
-                                  <p className="text-[11px] text-muted-foreground">Chưa mở khóa (Cấp {requiredLevel})</p>
+                                  <p className="text-[11px] font-medium text-muted-foreground">
+                                    Chưa mở khóa
+                                  </p>
                                 )}
                               </div>
 
-                              {/* Seamless Action without divider border-t */}
+                              {/* Seamless Action Button */}
                               {avatar.is_equipped === 1 ? (
                                 <Button
                                   size="sm"
@@ -907,8 +1000,8 @@ export function AchievementsView() {
                                   onClick={() => navigateAppTab("store")}
                                   className="w-full text-xs h-8 rounded-xl font-semibold gap-1.5 border-primary/30 text-primary hover:bg-primary/5"
                                 >
-                                  <Store className="w-3.5 h-3.5" />
-                                  Mua tại Cửa hàng
+                                  <span>Đến Cửa hàng</span>
+                                  <ArrowRight className="w-3.5 h-3.5" />
                                 </Button>
                               ) : (
                                 <Button
@@ -929,8 +1022,7 @@ export function AchievementsView() {
                   {/* ─── PHẦN 2: ẢNH BÌA (COVER PHOTOS) - TỈ LỆ 16:9 ─── */}
                   <div className="space-y-4">
                     <div className="flex items-center gap-2 border-b pb-2.5">
-                      <BookImage className="w-5 h-5 text-primary" />
-                      <h3 className="text-lg font-bold">Ảnh Bìa Bộ Sưu Tập (Cover Photos)</h3>
+                      <h3 className="text-lg font-bold">Cover Photos</h3>
                       <Badge variant="outline" className="text-[11px] font-normal text-muted-foreground">
                         Tỉ lệ 16:9
                       </Badge>
@@ -948,48 +1040,62 @@ export function AchievementsView() {
                             selectedCollection,
                             userLevel
                           );
-                          const isDiamond = String(cover.price_type || "COIN").toUpperCase() === "DIAMOND";
 
                           return (
                             <Card
                               key={cover.id}
-                              className={`overflow-hidden transition-all duration-300 hover:shadow-md ${
-                                cover.is_equipped === 1
-                                  ? "border-2 border-emerald-500/60 ring-2 ring-emerald-500/15"
-                                  : "border-border"
-                              }`}
+                              className={`overflow-hidden transition-all duration-300 hover:shadow-md ${cover.is_equipped === 1
+                                ? "border-2 border-emerald-500/60 ring-2 ring-emerald-500/15"
+                                : "border-border"
+                                }`}
                             >
-                              {/* 16:9 Clean Artwork (no giant center lock blocking illustration) */}
-                              <div className="relative aspect-video w-full overflow-hidden bg-muted group">
-                                <img
-                                  src={cover.image_url}
-                                  alt={cover.name}
-                                  referrerPolicy="no-referrer"
-                                  className={`w-full h-full object-cover transition-transform duration-500 group-hover:scale-105 ${
-                                    state === "LOCKED" ? "grayscale-[75%] opacity-75" : ""
-                                  }`}
-                                />
-                                {state === "LOCKED" && (
-                                  <span className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-black/65 backdrop-blur-xs text-white px-2.5 py-1 text-xs font-semibold shadow-sm">
-                                    <Lock className="w-3 h-3" /> Cần Cấp {requiredLevel}
-                                  </span>
-                                )}
-                                {state === "UNLOCKED_UNOWNED" && (
-                                  <span className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-black/60 backdrop-blur-xs text-white px-2.5 py-1 text-xs font-semibold shadow-sm">
-                                    <span>Đã mở khóa •</span>
-                                    <span className="tabular-nums font-bold">
-                                      {cover.price.toLocaleString("vi-VN")} {isDiamond ? "KC" : "Coin"}
-                                    </span>
-                                  </span>
-                                )}
-                              </div>
-
-                              <CardContent className="p-4 flex items-center justify-between gap-3">
-                                <div className="min-w-0">
-                                  <h4 className="font-bold text-base truncate">{cover.name}</h4>
-                                  <p className="text-xs text-muted-foreground truncate">{cover.description}</p>
+                              {/* 16:9 Full Clean Artwork (no badges overlay on top of image) or Anti-Spoiler Mystery Card */}
+                              {state === "LOCKED" ? (
+                                <div className="p-3 pb-0">
+                                  <MysteryLockedArtwork
+                                    themeColor={selectedCollection.theme_color}
+                                    aspectClass="aspect-video"
+                                  />
                                 </div>
-                                <div className="shrink-0">
+                              ) : (
+                                <div className="relative aspect-video w-full overflow-hidden bg-muted group">
+                                  <img
+                                    src={cover.image_url}
+                                    alt={cover.name}
+                                    referrerPolicy="no-referrer"
+                                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                                  />
+                                </div>
+                              )}
+
+                              <CardContent className="p-4 flex items-center justify-between gap-4">
+                                <div className="min-w-0">
+                                  <h4 className="font-bold text-base truncate">
+                                    {state === "LOCKED" ? "Ảnh bìa bí ẩn" : cover.name}
+                                  </h4>
+                                  <p className="text-xs text-muted-foreground truncate mt-0.5">
+                                    {state === "LOCKED"
+                                      ? "Đạt cấp độ yêu cầu để khám phá và sở hữu ảnh bìa này."
+                                      : cover.description}
+                                  </p>
+                                </div>
+
+                                <div className="shrink-0 flex flex-col items-end gap-1.5">
+                                  {/* Status line placed right above action button matching Avatar card layout */}
+                                  {state === "OWNED" ? (
+                                    <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                                      Đã sở hữu
+                                    </span>
+                                  ) : state === "UNLOCKED_UNOWNED" ? (
+                                    <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                                      Chưa sở hữu
+                                    </span>
+                                  ) : (
+                                    <span className="text-[11px] font-medium text-muted-foreground">
+                                      Chưa mở khóa
+                                    </span>
+                                  )}
+
                                   {cover.is_equipped === 1 ? (
                                     <Button
                                       size="sm"
@@ -1022,13 +1128,18 @@ export function AchievementsView() {
                                       onClick={() => navigateAppTab("store")}
                                       className="text-xs font-semibold rounded-xl gap-1.5 border-primary/30 text-primary hover:bg-primary/5"
                                     >
-                                      <Store className="w-3.5 h-3.5" />
-                                      Mua ở Cửa hàng
+                                      <span>Đến Cửa hàng</span>
+                                      <ArrowRight className="w-3.5 h-3.5" />
                                     </Button>
                                   ) : (
-                                    <Badge variant="outline" className="text-xs text-muted-foreground bg-muted/40 gap-1">
-                                      <Lock className="w-3 h-3" /> Cấp {requiredLevel}
-                                    </Badge>
+                                    <Button
+                                      size="sm"
+                                      variant="secondary"
+                                      disabled
+                                      className="text-xs font-semibold rounded-xl text-muted-foreground gap-1"
+                                    >
+                                      <Lock className="w-3 h-3" /> Yêu cầu Cấp {requiredLevel}
+                                    </Button>
                                   )}
                                 </div>
                               </CardContent>
@@ -1064,24 +1175,36 @@ export function AchievementsView() {
                           className="group relative overflow-hidden rounded-xl border-2 border-border transition-all duration-300 flex flex-col hover:-translate-y-1 hover:[box-shadow:0_0_20px_var(--theme-color)] hover:border-[color:var(--theme-color)] bg-card cursor-pointer"
                         >
                           <div className="relative aspect-video w-full overflow-hidden">
-                            <div
-                              className={`w-full h-full bg-cover bg-center transition-transform duration-500 group-hover:scale-105 ${
-                                !isUnlocked ? "grayscale opacity-80" : ""
-                              }`}
-                              style={{
-                                backgroundColor: col.theme_color || "#e2e8f0",
-                                backgroundImage: col.image_url ? `url(${col.image_url})` : "none",
-                              }}
-                            >
-                              {!col.image_url && (
-                                <div className="w-full h-full flex items-center justify-center bg-black/10">
-                                  <ImageIcon className="w-16 h-16 text-white/50" />
+                            {!isUnlocked ? (
+                              <div
+                                className="w-full h-full flex flex-col items-center justify-center text-center p-4"
+                                style={{
+                                  background: `radial-gradient(circle at 30% 20%, ${col.theme_color || "#475569"}35, transparent 65%), linear-gradient(135deg, #0f172a, #1e293b)`,
+                                }}
+                              >
+                                <div className="h-12 w-12 rounded-full bg-white/10 border border-white/20 flex items-center justify-center text-white mb-2">
+                                  <Lock className="w-5 h-5" />
                                 </div>
-                              )}
-                            </div>
+                                <p className="text-xs font-semibold text-white/80">Mở khóa ở Cấp {col.unlock_level}</p>
+                              </div>
+                            ) : (
+                              <div
+                                className="w-full h-full bg-cover bg-center transition-transform duration-500 group-hover:scale-105"
+                                style={{
+                                  backgroundColor: col.theme_color || "#e2e8f0",
+                                  backgroundImage: col.image_url ? `url(${col.image_url})` : "none",
+                                }}
+                              >
+                                {!col.image_url && (
+                                  <div className="w-full h-full flex items-center justify-center bg-black/10">
+                                    <ImageIcon className="w-16 h-16 text-white/50" />
+                                  </div>
+                                )}
+                              </div>
+                            )}
 
                             <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent flex flex-col justify-end p-5">
-                              <h4 className={`font-bold text-xl text-white leading-tight drop-shadow-md ${!isUnlocked ? "opacity-80" : ""}`}>
+                              <h4 className={`font-bold text-xl text-white leading-tight drop-shadow-md ${!isUnlocked ? "opacity-85" : ""}`}>
                                 {col.name}
                               </h4>
 
@@ -1091,15 +1214,9 @@ export function AchievementsView() {
                                 </Badge>
                               </div>
                             </div>
-
-                            {!isUnlocked && (
-                              <span className="absolute top-4 left-4 inline-flex items-center gap-1 rounded-full bg-black/60 backdrop-blur-sm text-white px-2.5 py-1 text-xs font-semibold z-10">
-                                <Lock className="w-3.5 h-3.5" /> Chưa mở khóa
-                              </span>
-                            )}
                           </div>
 
-                          <div className={`p-4 border-t ${!isUnlocked ? "opacity-75" : ""}`}>
+                          <div className={`p-4 border-t ${!isUnlocked ? "opacity-80" : ""}`}>
                             <div className="flex items-center text-xs font-medium text-muted-foreground mb-2">
                               <span className="line-clamp-1">{col.description}</span>
                             </div>
@@ -1127,10 +1244,18 @@ export function AchievementsView() {
               </CardContent>
             </Card>
           )}
-        </TabsContent>
+          </motion.div>
+        )}
 
-        {/* Leaderboard Tab */}
-        <TabsContent value="leaderboard" className="space-y-6">
+        {activeHubTab === "leaderboard" && (
+          <motion.div
+            key="hub-tab-leaderboard"
+            initial={{ opacity: 0, x: 16 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -16 }}
+            transition={{ duration: 0.25, ease: "easeOut" }}
+            className="space-y-6"
+          >
           <Card className="shadow-sm border gap-0 overflow-hidden">
             <div className="p-5 sm:px-6 sm:py-4 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-card">
               <div>
@@ -1180,7 +1305,7 @@ export function AchievementsView() {
                       if (rank === 1) {
                         rankBadge = <Crown className="w-6 h-6 text-yellow-500 mx-auto drop-shadow-sm" />;
                       } else if (rank === 2) {
-                        rankBadge = <Medal className="w-5 h-5 text-slate-400 mx-auto" />;
+                        rankBadge = <Medal className="w-5 h-5 text-slate-500 dark:text-slate-300 mx-auto drop-shadow-xs" />;
                       } else if (rank === 3) {
                         rankBadge = <Medal className="w-5 h-5 text-amber-600 mx-auto" />;
                       } else {
@@ -1220,9 +1345,8 @@ export function AchievementsView() {
                               </Avatar>
                               <div className="min-w-0">
                                 <p
-                                  className={`font-semibold text-sm truncate max-w-[150px] sm:max-w-[220px] ${
-                                    getNameGradientClass(user.tier) || "text-foreground"
-                                  }`}
+                                  className={`font-semibold text-sm truncate max-w-[150px] sm:max-w-[220px] ${getNameGradientClass(user.tier) || "text-foreground"
+                                    }`}
                                 >
                                   {fullName}
                                 </p>
@@ -1268,8 +1392,84 @@ export function AchievementsView() {
               )}
             </CardContent>
           </Card>
-        </TabsContent>
-      </Tabs>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Confirmation Modal for Claiming Unlocked Achievement */}
+      <Dialog
+        open={confirmAchievement !== null}
+        onOpenChange={(open) => {
+          if (!open && !claimingAchievementId) setConfirmAchievement(null);
+        }}
+      >
+        {confirmAchievement && (
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-lg">
+                <Trophy className="w-5 h-5 text-amber-500 shrink-0" />
+                Nhận thưởng thành tựu
+              </DialogTitle>
+              <DialogDescription>
+                Xác nhận nhận toàn bộ phần thưởng từ thành tựu bạn vừa hoàn thành.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="rounded-xl border border-amber-400/40 bg-amber-500/5 p-4 space-y-3">
+              <div className="flex items-start gap-3">
+                <div className="p-2.5 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 shrink-0">
+                  {getIcon(confirmAchievement.icon)}
+                </div>
+                <div className="min-w-0">
+                  <p className="font-bold text-base text-foreground leading-snug">{confirmAchievement.title}</p>
+                  <p className="text-xs text-muted-foreground mt-1">{confirmAchievement.description}</p>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-border/60">
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">
+                  Phần thưởng nhận được
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {confirmAchievement.reward_diamond > 0 && (
+                    <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-fuchsia-500/25 bg-fuchsia-500/10 text-fuchsia-600 dark:text-fuchsia-400 font-bold text-sm tabular-nums">
+                      <Gem className="w-4 h-4 shrink-0" /> +{confirmAchievement.reward_diamond} Kim cương
+                    </div>
+                  )}
+                  {confirmAchievement.reward_coin > 0 && (
+                    <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold text-sm tabular-nums">
+                      <CircleDollarSign className="w-4 h-4 shrink-0" /> +{confirmAchievement.reward_coin} Coin
+                    </div>
+                  )}
+                  {confirmAchievement.reward_exp > 0 && (
+                    <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-blue-500/25 bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold text-sm tabular-nums">
+                      <Zap className="w-4 h-4 shrink-0" /> +{confirmAchievement.reward_exp} EXP
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <DialogFooter className="gap-2 sm:gap-2">
+              <Button
+                variant="outline"
+                onClick={() => setConfirmAchievement(null)}
+                disabled={claimingAchievementId !== null}
+              >
+                Để sau
+              </Button>
+              <Button
+                className="bg-amber-500 hover:bg-amber-600 text-white font-semibold"
+                onClick={handleConfirmClaimAchievement}
+                disabled={claimingAchievementId !== null}
+              >
+                {claimingAchievementId && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />}
+                Xác nhận nhận thưởng
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
 
       <AchievementUnlockPopup
         item={popupAchievement}

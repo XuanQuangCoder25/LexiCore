@@ -30,6 +30,7 @@ import {
 } from '../../utils/tierLimits';
 import { getMaintenanceStatus } from '../../middlewares/checkMaintenance';
 import { registerMaintenanceAbortHandler } from '../../utils/socketRegistry';
+import { updateAchievementProgress, updateGoalProgress } from '../gamification/gamification-repository';
 
 export interface SubmitAnswerPayload {
     roomId: string;
@@ -1052,6 +1053,25 @@ export async function finishMatch(
         });
     } catch (dbErr) {
         console.error('[Arena Gameplay] Lỗi khi lưu MySQL match transaction:', dbErr);
+    }
+
+    // 6b. Cập nhật tiến trình Nhiệm vụ & Thành tựu PvP cho cả 2 đấu thủ
+    try {
+        const gamificationTasks: Promise<unknown>[] = [
+            updateAchievementProgress(player1Id, 'pvp_match_played', 1),
+            updateGoalProgress(player1Id, 'pvp_match_played', 1),
+            updateAchievementProgress(player2Id, 'pvp_match_played', 1),
+            updateGoalProgress(player2Id, 'pvp_match_played', 1),
+        ];
+        if (winnerId && result !== 'DRAW') {
+            gamificationTasks.push(
+                updateAchievementProgress(winnerId, 'pvp_win', 1),
+                updateGoalProgress(winnerId, 'pvp_win', 1)
+            );
+        }
+        await Promise.all(gamificationTasks);
+    } catch (gamErr) {
+        console.error('[Arena Gameplay] Lỗi cập nhật gamification PvP:', gamErr);
     }
 
     // 7. Dọn dẹp Redis

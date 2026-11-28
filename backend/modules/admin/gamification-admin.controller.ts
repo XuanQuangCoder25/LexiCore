@@ -30,8 +30,8 @@ export const toggleGoalActive = async (req: Request, res: Response): Promise<voi
             `SELECT COUNT(*) as cnt FROM daily_goal_definitions WHERE type = ? AND is_active = TRUE`, [goal.type]
         );
         const activeCount = activeRows[0].cnt;
-        if (activeCount >= 3) {
-            res.status(400).json({ success: false, message: `Đã có đủ 3 quest ${goal.type} đang hoạt động. Hãy tắt 1 quest trước.` });
+        if (activeCount >= 6) {
+            res.status(400).json({ success: false, message: `Đã đạt tối đa 6 quest ${goal.type} đang hoạt động. Hãy tắt bớt quest trước.` });
             return;
         }
     }
@@ -63,9 +63,19 @@ export const updateGoal = async (req: Request, res: Response): Promise<void> => 
 
     await db.execute(
         `UPDATE daily_goal_definitions SET title=?, description=?, icon=?, metric_key=?, target_value=?, reward_coin=?, reward_exp=?, type=? WHERE id=?`,
-        [title, description, icon, metric_key, target_value, reward_coin, reward_exp, type, id]
+        [title, description ?? null, icon || 'Target', metric_key, target_value ?? 1, reward_coin ?? 0, reward_exp ?? 0, type || 'DAILY', id]
     );
     res.json({ success: true, message: 'Đã cập nhật Nhiệm vụ.' });
+};
+
+export const deleteGoal = async (req: Request, res: Response): Promise<void> => {
+    const { id } = req.params;
+    const [result] = await db.execute(`DELETE FROM daily_goal_definitions WHERE id = ?`, [id]);
+    if (!result || result.affectedRows === 0) {
+        res.status(404).json({ success: false, message: 'Không tìm thấy nhiệm vụ để xóa.' });
+        return;
+    }
+    res.json({ success: true, message: 'Đã xóa nhiệm vụ.' });
 };
 
 // ACHIEVEMENTS CRUD
@@ -105,8 +115,19 @@ export const updateAchievement = async (req: Request, res: Response): Promise<vo
 
     await db.execute(
         `UPDATE achievement_definitions SET title=?, description=?, icon=?, category=?, target_value=?, metric_key=?,
-         reward_coin=?, reward_diamond=?, reward_exp=? WHERE id=? AND is_deleted = FALSE`,
-        [title, description, icon, category, target_value, metric_key, reward_coin, reward_diamond, reward_exp, id]
+         reward_coin=?, reward_diamond=?, reward_exp=? WHERE id=?`,
+        [
+            title,
+            description ?? null,
+            icon || 'Trophy',
+            category,
+            target_value ?? 1,
+            metric_key,
+            reward_coin ?? 0,
+            reward_diamond ?? 0,
+            reward_exp ?? 0,
+            id,
+        ]
     );
     res.json({ success: true, message: 'Đã cập nhật Thành Tựu.' });
 };
@@ -115,6 +136,16 @@ export const toggleAchievementActive = async (req: Request, res: Response): Prom
     const { id } = req.params;
     await db.execute(`UPDATE achievement_definitions SET is_deleted = NOT is_deleted WHERE id = ?`, [id]);
     res.json({ success: true, message: 'Đã cập nhật trạng thái Thành Tựu.' });
+};
+
+export const deleteAchievement = async (req: Request, res: Response): Promise<void> => {
+    const { id } = req.params;
+    const [result] = await db.execute(`DELETE FROM achievement_definitions WHERE id = ?`, [id]);
+    if (!result || result.affectedRows === 0) {
+        res.status(404).json({ success: false, message: 'Không tìm thấy thành tựu để xóa.' });
+        return;
+    }
+    res.json({ success: true, message: 'Đã xóa Thành Tựu.' });
 };
 
 // COLLECTIONS CRUD

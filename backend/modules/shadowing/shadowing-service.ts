@@ -687,6 +687,8 @@ export const analyzeAudio = async (
         const secondsToStore = Math.round(durationSeconds);
         await updateAchievementProgress(userId, 'shadowing_minutes_studied', secondsToStore);
         await updateGoalProgress(userId, 'shadowing_minutes_studied', secondsToStore);
+        await updateAchievementProgress(userId, 'shadowing_sentences', 1);
+        await updateGoalProgress(userId, 'shadowing_sentences', 1);
         updatedQuota = await getPronunciationQuota(userId);
     }
 

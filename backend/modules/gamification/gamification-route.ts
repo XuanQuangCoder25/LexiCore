@@ -14,6 +14,7 @@ router.get('/daily-goals', gamificationController.getDailyGoals);
 router.post('/daily-goals/claim/:goalId', gamificationController.claimDailyGoal);
 
 router.get('/achievements', gamificationController.getAchievements);
+router.post('/achievements/claim/:achievementId', gamificationController.claimAchievement);
 
 router.get('/collections', gamificationController.getCollections);
 router.get('/collections/:collectionId/items', gamificationController.getCollectionItems);

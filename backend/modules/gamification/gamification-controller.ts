@@ -35,6 +35,18 @@ export const getAchievements = async (req: Request, res: Response) => {
     }
 };
 
+export const claimAchievement = async (req: Request, res: Response) => {
+    try {
+        const userId = req.user!.id;
+        const { achievementId } = req.params;
+        const result = await gamificationRepo.claimAchievement(userId, achievementId as string);
+        res.json({ success: true, ...result });
+    } catch (error: any) {
+        console.error('Error claiming achievement:', error);
+        res.status(400).json({ success: false, message: error.message });
+    }
+};
+
 export const getLeaderboard = async (req: Request, res: Response) => {
     try {
         const leaderboard = await gamificationRepo.getLeaderboard();
