@@ -46,6 +46,7 @@ import {
     getFinanceSubscriptions,
     getFinanceWallets,
 } from './finance-admin.controller';
+import { getAdminDashboardStats } from './dashboard-admin.controller';
 
 const router = Router();
 
@@ -53,8 +54,9 @@ const router = Router();
 router.use(requireAuth);
 router.use(requireRole(['admin']));
 
-// Stats cho badge thông báo
+// Stats cho badge thông báo & Admin Dashboard Analytics
 router.get('/stats/pending', getPendingCounts);
+router.get('/dashboard', getAdminDashboardStats);
 
 // Creator Applications
 router.get('/creator-applications', getCreatorApplications);

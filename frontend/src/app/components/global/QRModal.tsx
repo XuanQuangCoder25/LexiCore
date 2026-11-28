@@ -19,7 +19,7 @@ import {
   CheckCircle2,
   AlertCircle,
   ShieldCheck,
-  FlaskConical,
+  CreditCard,
 } from "lucide-react";
 import {
   CreditPackage,
@@ -495,51 +495,47 @@ export function QRModal({
                       </span>
                     </div>
 
-                    {!isWalletTopup && (
-                      <>
+                    {(!isWalletTopup || resolvedIsAdmin) && (
+                      <div className="space-y-2">
                         <div className="relative flex items-center gap-2">
                           <div className="flex-1 border-t border-border/80" />
                           <span className="text-[11px] text-muted-foreground">hoặc</span>
                           <div className="flex-1 border-t border-border/80" />
                         </div>
 
-                        <Button
-                          variant="outline"
-                          className="w-full h-9 text-xs font-semibold border-emerald-500/50 hover:border-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 gap-2"
-                          onClick={() => setView("WALLET_CONFIRM")}
-                        >
-                          <Wallet className="h-4 w-4" />
-                          Thanh toán bằng Ví LexiCore
-                          <span className="ml-auto text-[11px] font-normal text-muted-foreground">
-                            Ví: {formatVND(walletBalance)}
-                          </span>
-                        </Button>
-                      </>
-                    )}
+                        {!isWalletTopup && (
+                          <Button
+                            variant="outline"
+                            className="w-full h-9 text-xs font-semibold border-emerald-500/50 hover:border-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400 gap-2"
+                            onClick={() => setView("WALLET_CONFIRM")}
+                          >
+                            <Wallet className="h-4 w-4" />
+                            Thanh toán bằng Ví LexiCore
+                            <span className="ml-auto text-[11px] font-normal text-muted-foreground">
+                              Ví: {formatVND(walletBalance)}
+                            </span>
+                          </Button>
+                        )}
 
-                    {resolvedIsAdmin && (
-                      <div className="rounded-xl border border-dashed border-amber-500/45 bg-amber-500/[0.06] p-3 space-y-2">
-                        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
-                          <FlaskConical className="w-3.5 h-3.5 shrink-0" />
-                          <span>Chế độ kiểm thử Admin</span>
-                        </div>
-                        <p className="text-[11px] text-muted-foreground leading-snug">
-                          Giả lập webhook SePay đi qua trọn vẹn luồng kích hoạt thật (lưu gateway MOCK để không tính vào doanh thu).
-                        </p>
-                        <Button
-                          type="button"
-                          size="sm"
-                          disabled={mockLoading}
-                          onClick={handleAdminMockPayment}
-                          className="w-full h-8 text-xs font-semibold bg-amber-500 hover:bg-amber-600 text-white"
-                        >
-                          {mockLoading ? (
-                            <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-                          ) : (
-                            <FlaskConical className="h-3.5 w-3.5 mr-1.5" />
-                          )}
-                          Giả lập chuyển khoản thành công
-                        </Button>
+                        {resolvedIsAdmin && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={mockLoading}
+                            onClick={handleAdminMockPayment}
+                            className="w-full h-9 text-xs font-semibold border-blue-500/50 hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-blue-950/20 text-blue-700 dark:text-blue-400 gap-2"
+                          >
+                            {mockLoading ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <CreditCard className="h-4 w-4" />
+                            )}
+                            Giả lập thanh toán (Mock SePay)
+                            <span className="ml-auto text-[11px] font-normal text-muted-foreground">
+                              Admin Test
+                            </span>
+                          </Button>
+                        )}
                       </div>
                     )}
                   </div>
