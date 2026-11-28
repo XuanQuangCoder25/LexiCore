@@ -5,6 +5,42 @@ import { generateSequentialId } from '../../utils/generateSequentialId';
 
 const db = pool as any;
 
+export interface GamificationMetricDefinition {
+    key: string;
+    label: string;
+    group: string;
+    scopes: Array<'GOAL' | 'ACHIEVEMENT'>;
+}
+
+const SYSTEM_METRIC_DEFINITIONS: GamificationMetricDefinition[] = [
+    { key: 'pvp_match_played', label: 'Số trận PvP hoàn thành (Arena)', group: 'Hoạt động học & thi đấu', scopes: ['GOAL', 'ACHIEVEMENT'] },
+    { key: 'pvp_win', label: 'Số trận thắng PvP (Arena)', group: 'Hoạt động học & thi đấu', scopes: ['GOAL', 'ACHIEVEMENT'] },
+    { key: 'vocab_studied', label: 'Lượt ôn tập từ vựng (SRS)', group: 'Hoạt động học & thi đấu', scopes: ['GOAL', 'ACHIEVEMENT'] },
+    { key: 'shadowing_sentences', label: 'Số câu luyện nói Shadowing', group: 'Hoạt động học & thi đấu', scopes: ['GOAL', 'ACHIEVEMENT'] },
+    { key: 'shadowing_high_score', label: 'Số câu Shadowing đạt từ 90% trở lên', group: 'Hoạt động học & thi đấu', scopes: ['GOAL', 'ACHIEVEMENT'] },
+    { key: 'shadowing_minutes_studied', label: 'Thời lượng luyện Shadowing (giây)', group: 'Hoạt động học & thi đấu', scopes: ['GOAL', 'ACHIEVEMENT'] },
+    { key: 'lessons_completed', label: 'Số bài học khóa học hoàn thành', group: 'Hoạt động học & thi đấu', scopes: ['GOAL', 'ACHIEVEMENT'] },
+    { key: 'total_coin_spent', label: 'Tổng LexiCoin chi tiêu trong cửa hàng', group: 'Hoạt động học & thi đấu', scopes: ['GOAL', 'ACHIEVEMENT'] },
+    // Các cột mốc dài hạn dành riêng cho Thành Tựu
+    { key: 'current_streak', label: 'Chuỗi ngày học liên tiếp (Streak)', group: 'Cột mốc dài hạn (Chỉ Thành tựu)', scopes: ['ACHIEVEMENT'] },
+    { key: 'total_active_days', label: 'Tổng số ngày có hoạt động học tập', group: 'Cột mốc dài hạn (Chỉ Thành tựu)', scopes: ['ACHIEVEMENT'] },
+    { key: 'user_level', label: 'Đạt cấp độ học viên (Level)', group: 'Cột mốc dài hạn (Chỉ Thành tựu)', scopes: ['ACHIEVEMENT'] },
+    { key: 'pvp_win_streak', label: 'Chuỗi thắng PvP dài nhất (Win Streak)', group: 'Cột mốc dài hạn (Chỉ Thành tựu)', scopes: ['ACHIEVEMENT'] },
+    { key: 'collection_completed', label: 'Tổng số Bộ sưu tập hoàn thiện', group: 'Cột mốc dài hạn (Chỉ Thành tựu)', scopes: ['ACHIEVEMENT'] },
+];
+
+export const getGamificationMetrics = async (_req: Request, res: Response): Promise<void> => {
+    const goalMetrics = SYSTEM_METRIC_DEFINITIONS.filter((m) => m.scopes.includes('GOAL'));
+    const achievementMetrics = SYSTEM_METRIC_DEFINITIONS.filter((m) => m.scopes.includes('ACHIEVEMENT'));
+    res.json({
+        success: true,
+        data: {
+            goalMetrics,
+            achievementMetrics,
+        },
+    });
+};
+
 // DAILY / WEEKLY GOALS
 
 export const getAllGoals = async (req: Request, res: Response): Promise<void> => {

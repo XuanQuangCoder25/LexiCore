@@ -36,7 +36,14 @@ DEALLOCATE PREPARE stmt_claimed_at;
 
 -- 2. Sửa metric_key, target_value và phần thưởng Kim cương (>= 10) cho các thành tựu Collection hiện có
 DROP TEMPORARY TABLE IF EXISTS tmp_collection_ranks;
-CREATE TEMPORARY TABLE tmp_collection_ranks AS
+CREATE TEMPORARY TABLE tmp_collection_ranks (
+    collection_id VARCHAR(36) PRIMARY KEY,
+    collection_name VARCHAR(100) NOT NULL,
+    col_num INT NOT NULL,
+    item_count INT NOT NULL
+);
+
+INSERT INTO tmp_collection_ranks (collection_id, collection_name, col_num, item_count)
 SELECT
     id AS collection_id,
     name AS collection_name,
@@ -46,7 +53,15 @@ FROM collections
 WHERE is_deleted = FALSE;
 
 DROP TEMPORARY TABLE IF EXISTS tmp_collection_ach_map;
-CREATE TEMPORARY TABLE tmp_collection_ach_map AS
+CREATE TEMPORARY TABLE tmp_collection_ach_map (
+    ach_id VARCHAR(36) PRIMARY KEY,
+    collection_id VARCHAR(36) NOT NULL,
+    collection_name VARCHAR(100) NOT NULL,
+    col_num INT NOT NULL,
+    item_count INT NOT NULL
+);
+
+INSERT INTO tmp_collection_ach_map (ach_id, collection_id, collection_name, col_num, item_count)
 SELECT
     a.id AS ach_id,
     c.collection_id,
@@ -62,6 +77,7 @@ FROM (
     FROM achievement_definitions
     WHERE category = 'COLLECTION'
       AND is_deleted = FALSE
+      AND id <> 'ach_collection_master'
       AND (metric_key = 'collection_completed' OR metric_key LIKE 'collection_items:%' OR LOWER(title) LIKE '%collection%')
 ) a
 JOIN tmp_collection_ranks c

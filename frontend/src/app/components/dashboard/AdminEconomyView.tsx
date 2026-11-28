@@ -7,7 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
 import { Switch } from "../ui/switch";
 import {
-  Shield,
+  Zap,
   Image as ImageIcon,
   Store,
   Eye,
@@ -22,6 +22,17 @@ import {
   Gem,
   CheckCircle2,
   Trash2,
+  Swords,
+  BookOpen,
+  Mic,
+  PenTool,
+  Flame,
+  CalendarDays,
+  Medal,
+  Crown,
+  Award,
+  Users,
+  Plus,
 } from "lucide-react";
 import { optimizeImageUrl } from "../../services/arena-service";
 import {
@@ -90,21 +101,30 @@ const ITEM_TYPE_OPTIONS = Object.entries(ITEM_TYPE_META).map(([value, meta]) => 
   label: meta.adminLabel,
 }));
 
-const GOAL_METRIC_OPTIONS = [
-  { value: "pvp_match_played", label: "Số trận PvP hoàn thành (Arena)" },
-  { value: "pvp_win", label: "Số trận thắng PvP (Arena)" },
-  { value: "vocab_studied", label: "Lượt ôn tập từ vựng (SRS)" },
-  { value: "shadowing_sentences", label: "Số câu luyện nói Shadowing" },
-  { value: "shadowing_minutes_studied", label: "Thời lượng Shadowing (giây)" },
-  { value: "lessons_completed", label: "Số bài học khóa học hoàn thành" },
-  { value: "total_coin_spent", label: "Tổng LexiCoin chi tiêu" },
-  { value: "collection_completed", label: "Số bộ sưu tập hoàn thiện" },
+interface MetricOption {
+  key: string;
+  label: string;
+  group?: string;
+}
+
+const DEFAULT_GOAL_METRICS: MetricOption[] = [
+  { key: "pvp_match_played", label: "Số trận PvP hoàn thành (Arena)", group: "Hoạt động học & thi đấu" },
+  { key: "pvp_win", label: "Số trận thắng PvP (Arena)", group: "Hoạt động học & thi đấu" },
+  { key: "vocab_studied", label: "Lượt ôn tập từ vựng (SRS)", group: "Hoạt động học & thi đấu" },
+  { key: "shadowing_sentences", label: "Số câu luyện nói Shadowing", group: "Hoạt động học & thi đấu" },
+  { key: "shadowing_high_score", label: "Số câu Shadowing đạt từ 90% trở lên", group: "Hoạt động học & thi đấu" },
+  { key: "shadowing_minutes_studied", label: "Thời lượng luyện Shadowing (giây)", group: "Hoạt động học & thi đấu" },
+  { key: "lessons_completed", label: "Số bài học khóa học hoàn thành", group: "Hoạt động học & thi đấu" },
+  { key: "total_coin_spent", label: "Tổng LexiCoin chi tiêu trong cửa hàng", group: "Hoạt động học & thi đấu" },
 ];
 
-const ACHIEVEMENT_METRIC_OPTIONS = [
-  ...GOAL_METRIC_OPTIONS,
-  { value: "current_streak", label: "Chuỗi ngày học liên tiếp (Streak)" },
-  { value: "total_active_days", label: "Tổng số ngày hoạt động" },
+const DEFAULT_ACHIEVEMENT_METRICS: MetricOption[] = [
+  ...DEFAULT_GOAL_METRICS,
+  { key: "current_streak", label: "Chuỗi ngày học liên tiếp (Streak)", group: "Cột mốc dài hạn (Chỉ Thành tựu)" },
+  { key: "total_active_days", label: "Tổng số ngày có hoạt động học tập", group: "Cột mốc dài hạn (Chỉ Thành tựu)" },
+  { key: "user_level", label: "Đạt cấp độ học viên (Level)", group: "Cột mốc dài hạn (Chỉ Thành tựu)" },
+  { key: "pvp_win_streak", label: "Chuỗi thắng PvP dài nhất (Win Streak)", group: "Cột mốc dài hạn (Chỉ Thành tựu)" },
+  { key: "collection_completed", label: "Tổng số Bộ sưu tập hoàn thiện", group: "Cột mốc dài hạn (Chỉ Thành tựu)" },
 ];
 
 const COLLECTION_ITEMS_METRIC_PREFIX = "collection_items:";
@@ -123,16 +143,107 @@ const GAMIFICATION_ICON_OPTIONS = [
   { value: "Award", label: "Award (Thành tựu)" },
   { value: "BookImage", label: "BookImage (Bộ sưu tập)" },
   { value: "Gem", label: "Gem (Kim cương)" },
+  { value: "Users", label: "Users (Cộng đồng)" },
 ];
 
-function getMetricDisplayLabel(metricKey: string | undefined, collections: AdminCollection[]): string {
+function renderGamificationIcon(iconStr: string | undefined, className = "w-5 h-5") {
+  switch (iconStr) {
+    case "Swords":
+      return <Swords className={className} />;
+    case "BookOpen":
+      return <BookOpen className={className} />;
+    case "Mic":
+      return <Mic className={className} />;
+    case "PenTool":
+      return <PenTool className={className} />;
+    case "Flame":
+      return <Flame className={className} />;
+    case "CalendarDays":
+      return <CalendarDays className={className} />;
+    case "Trophy":
+      return <Trophy className={className} />;
+    case "Medal":
+      return <Medal className={className} />;
+    case "Crown":
+      return <Crown className={className} />;
+    case "Award":
+      return <Award className={className} />;
+    case "BookImage":
+      return <BookImage className={className} />;
+    case "Gem":
+      return <Gem className={className} />;
+    case "Users":
+      return <Users className={className} />;
+    default:
+      return <Target className={className} />;
+  }
+}
+
+function getGamificationIconTheme(iconStr: string | undefined, groupHint: string | undefined, active: boolean): string {
+  if (!active) {
+    return "bg-muted text-muted-foreground border-border";
+  }
+  if (iconStr === "Swords" || iconStr === "Crown" || groupHint === "PVP") {
+    return "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20";
+  }
+  if (iconStr === "Mic") {
+    return "bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/20";
+  }
+  if (iconStr === "Flame" || iconStr === "CalendarDays" || groupHint === "STREAK") {
+    return "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20";
+  }
+  if (iconStr === "BookImage" || iconStr === "Gem" || groupHint === "COLLECTION") {
+    return "bg-fuchsia-500/10 text-fuchsia-600 dark:text-fuchsia-400 border-fuchsia-500/20";
+  }
+  if (iconStr === "BookOpen" || iconStr === "PenTool" || groupHint === "LEARNING") {
+    return "bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20";
+  }
+  if (groupHint === "WEEKLY") {
+    return "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20";
+  }
+  return "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20";
+}
+
+function renderGroupedMetricOptions(metrics: MetricOption[], includeCollectionTargets = false) {
+  const groups = new Map<string, MetricOption[]>();
+  for (const m of metrics) {
+    const groupName = m.group || "Khác";
+    if (!groups.has(groupName)) groups.set(groupName, []);
+    groups.get(groupName)!.push(m);
+  }
+  return (
+    <>
+      {Array.from(groups.entries()).map(([groupLabel, list]) => (
+        <optgroup key={groupLabel} label={groupLabel}>
+          {list.map((opt) => (
+            <option key={opt.key} value={opt.key}>
+              {opt.label}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+      {includeCollectionTargets && (
+        <optgroup label="Bộ sưu tập cụ thể (Tự động theo Collection)">
+          <option value="__COLLECTION_ITEMS__">Tiến độ sở hữu Collection cụ thể</option>
+        </optgroup>
+      )}
+    </>
+  );
+}
+
+function getMetricDisplayLabel(
+  metricKey: string | undefined,
+  collections: AdminCollection[],
+  metricCatalog: MetricOption[]
+): string {
   if (!metricKey) return "Chưa chọn chỉ số";
   if (metricKey.startsWith(COLLECTION_ITEMS_METRIC_PREFIX)) {
     const colId = metricKey.slice(COLLECTION_ITEMS_METRIC_PREFIX.length);
     const col = collections.find((c) => c.id === colId);
     return col ? `Sở hữu BST: ${col.name}` : `Sở hữu BST (${colId})`;
   }
-  const found = ACHIEVEMENT_METRIC_OPTIONS.find((m) => m.value === metricKey);
+  const found = metricCatalog.find((m) => m.key === metricKey)
+    || DEFAULT_ACHIEVEMENT_METRICS.find((m) => m.key === metricKey);
   return found ? found.label : metricKey;
 }
 
@@ -176,6 +287,10 @@ export function AdminView() {
   // Delete confirmation state
   const [deleteTarget, setDeleteTarget] = useState<{ kind: "goal" | "achievement"; id: string; title: string } | null>(null);
 
+  // Metric catalogs fetched from backend registry
+  const [goalMetrics, setGoalMetrics] = useState<MetricOption[]>(DEFAULT_GOAL_METRICS);
+  const [achievementMetrics, setAchievementMetrics] = useState<MetricOption[]>(DEFAULT_ACHIEVEMENT_METRICS);
+
   const showSuccess = (msg: string) => {
     setSuccessMsg(msg);
     setTimeout(() => setSuccessMsg(null), 3000);
@@ -184,20 +299,28 @@ export function AdminView() {
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const [resItems, resColls, resGoals, resAchieves] = await Promise.all([
+      const [resItems, resColls, resGoals, resAchieves, resMetrics] = await Promise.all([
         fetch(`${API_BASE}/api/admin/gamification/items`, { credentials: "include" }),
         fetch(`${API_BASE}/api/admin/gamification/collections`, { credentials: "include" }),
         fetch(`${API_BASE}/api/admin/gamification/goals`, { credentials: "include" }),
-        fetch(`${API_BASE}/api/admin/gamification/achievements`, { credentials: "include" })
+        fetch(`${API_BASE}/api/admin/gamification/achievements`, { credentials: "include" }),
+        fetch(`${API_BASE}/api/admin/gamification/metrics`, { credentials: "include" }),
       ]);
       const dataItems = await resItems.json();
       const dataColls = await resColls.json();
       const dataGoals = await resGoals.json();
       const dataAchieves = await resAchieves.json();
+      const dataMetrics = resMetrics.ok ? await resMetrics.json() : null;
       setItems(Array.isArray(dataItems.data) ? dataItems.data : []);
       setCollections(Array.isArray(dataColls.data) ? dataColls.data : []);
       setGoals(Array.isArray(dataGoals.data) ? dataGoals.data : []);
       setAchievements(Array.isArray(dataAchieves.data) ? dataAchieves.data : []);
+      if (Array.isArray(dataMetrics?.data?.goalMetrics) && dataMetrics.data.goalMetrics.length > 0) {
+        setGoalMetrics(dataMetrics.data.goalMetrics);
+      }
+      if (Array.isArray(dataMetrics?.data?.achievementMetrics) && dataMetrics.data.achievementMetrics.length > 0) {
+        setAchievementMetrics(dataMetrics.data.achievementMetrics);
+      }
     } catch {
       // silent
     } finally {
@@ -667,10 +790,63 @@ export function AdminView() {
         </div>
         <div className="flex gap-3">
           {activeTab === "collections" && (
-            <Button onClick={() => setIsCreatingCollection(true)}>Thêm Bộ Sưu Tập</Button>
+            <Button onClick={() => setIsCreatingCollection(true)}>
+              <Plus className="w-4 h-4 mr-1.5" /> Thêm Bộ Sưu Tập
+            </Button>
           )}
           {activeTab === "items" && (
-            <Button onClick={() => { setEditFields({}); setIsCreatingItem(true); }}>Thêm Vật Phẩm</Button>
+            <Button onClick={() => { setEditFields({}); setIsCreatingItem(true); }}>
+              <Plus className="w-4 h-4 mr-1.5" /> Thêm Vật Phẩm
+            </Button>
+          )}
+          {activeTab === "quests" && (
+            <Button
+              onClick={() => {
+                setEditGoalFields({
+                  type: goalTab as "DAILY" | "WEEKLY",
+                  icon: "Swords",
+                  metric_key: goalMetrics[0]?.key || "pvp_match_played",
+                  target_value: goalTab === "DAILY" ? 1 : 5,
+                  reward_coin: goalTab === "DAILY" ? 60 : 500,
+                  reward_exp: goalTab === "DAILY" ? 50 : 450,
+                });
+                setIsCreatingGoal(true);
+              }}
+            >
+              <Plus className="w-4 h-4 mr-1.5" /> Thêm Nhiệm Vụ
+            </Button>
+          )}
+          {activeTab === "achievements" && (
+            <Button
+              onClick={() => {
+                const defaultMetric =
+                  achieveTab === "COLLECTION"
+                    ? collections[0]
+                      ? `${COLLECTION_ITEMS_METRIC_PREFIX}${collections[0].id}`
+                      : "collection_completed"
+                    : achieveTab === "PVP"
+                      ? "pvp_match_played"
+                      : achieveTab === "STREAK"
+                        ? "current_streak"
+                        : "vocab_studied";
+                const defaultTarget =
+                  achieveTab === "COLLECTION" && collections[0]
+                    ? Math.max(1, Number(collections[0].total_items || 1))
+                    : 10;
+                setEditAchieveFields({
+                  category: achieveTab as AdminAchievement["category"],
+                  icon: achieveTab === "COLLECTION" ? "BookImage" : achieveTab === "PVP" ? "Swords" : achieveTab === "STREAK" ? "Flame" : "BookOpen",
+                  metric_key: defaultMetric,
+                  target_value: defaultTarget,
+                  reward_coin: 200,
+                  reward_diamond: 10,
+                  reward_exp: 150,
+                });
+                setIsCreatingAchieve(true);
+              }}
+            >
+              <Plus className="w-4 h-4 mr-1.5" /> Thêm Thành Tựu
+            </Button>
           )}
         </div>
       </div>
@@ -875,220 +1051,289 @@ export function AdminView() {
           )}
         </TabsContent>
 
-        <TabsContent value="quests" className="bg-card border rounded-xl shadow-sm p-6">
-          <Tabs value={goalTab} onValueChange={setGoalTab} className="w-full">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b mb-6">
+        {/* ── QUESTS TAB ── */}
+        <TabsContent value="quests">
+          <div className="bg-card border rounded-xl shadow-sm overflow-hidden">
+            <div className="px-6 pt-1 border-b bg-muted/15 flex flex-wrap items-center justify-between gap-3">
               <UnderlineTabBar
                 layoutId="admin-economy-goal-subtabs"
                 value={goalTab}
                 onChange={setGoalTab}
                 className="border-b-0"
                 tabs={[
-                  { value: "DAILY", label: "Hàng ngày" },
-                  { value: "WEEKLY", label: "Hàng tuần" },
+                  { value: "DAILY", label: "Hàng ngày", badge: goals.filter(g => g.type === "DAILY").length },
+                  { value: "WEEKLY", label: "Hàng tuần", badge: goals.filter(g => g.type === "WEEKLY").length },
                 ]}
               />
-              <Button
-                size="sm"
-                className="mb-1.5"
-                onClick={() => {
-                  setEditGoalFields({
-                    type: goalTab as "DAILY" | "WEEKLY",
-                    icon: "Target",
-                    metric_key: "pvp_match_played",
-                    target_value: goalTab === "DAILY" ? 1 : 5,
-                    reward_coin: goalTab === "DAILY" ? 60 : 500,
-                    reward_exp: goalTab === "DAILY" ? 50 : 450,
-                  });
-                  setIsCreatingGoal(true);
-                }}
-              >
-                Thêm Nhiệm Vụ
-              </Button>
+              <span className="text-xs font-medium text-muted-foreground pb-1">
+                Đang bật:{" "}
+                <span className="font-bold text-foreground tabular-nums">
+                  {goals.filter(g => g.type === goalTab && g.is_active).length} / 6
+                </span>
+              </span>
             </div>
 
-            {(["DAILY", "WEEKLY"] as const).map(type => (
-              <TabsContent key={type} value={type} className="mt-0">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {goals.filter(g => g.type === type).map(goal => (
-                    <div key={goal.id} className={`p-5 rounded-xl border relative transition-all ${goal.is_active ? 'bg-primary/5 border-primary/30 shadow-sm' : 'bg-background hover:bg-muted/30 opacity-70'}`}>
-                      <div className="absolute top-4 right-4">
-                        {goal.is_active ? (
-                          <Badge variant="outline" className="text-emerald-500 border-emerald-500 bg-emerald-500/10">Đang bật</Badge>
-                        ) : (
-                          <Badge variant="outline" className="text-destructive border-destructive bg-destructive/10">Đã tắt</Badge>
+            <div className="p-6">
+              <Tabs value={goalTab} onValueChange={setGoalTab} className="w-full">
+                {(["DAILY", "WEEKLY"] as const).map(type => {
+                  const scopedGoals = goals.filter(g => g.type === type);
+                  return (
+                    <TabsContent key={type} value={type} className="mt-0">
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                        {scopedGoals.map(goal => {
+                          const active = Boolean(goal.is_active);
+                          const iconTheme = getGamificationIconTheme(goal.icon, goal.type, active);
+                          return (
+                            <div
+                              key={goal.id}
+                              className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-all duration-200 ${active
+                                ? "bg-card border-border/80 shadow-xs hover:shadow-md hover:border-primary/35"
+                                : "bg-muted/20 border-dashed border-border/80 opacity-75"
+                                }`}
+                            >
+                              <div className="flex items-start justify-between gap-3">
+                                <div className="flex items-start gap-3.5 min-w-0">
+                                  <div className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${iconTheme}`}>
+                                    {renderGamificationIcon(goal.icon, "w-5 h-5")}
+                                  </div>
+                                  <div className="min-w-0">
+                                    <h3 className="font-bold text-base leading-snug text-foreground truncate" title={goal.title}>
+                                      {goal.title}
+                                    </h3>
+                                    <p className="text-xs text-muted-foreground mt-1 line-clamp-2 min-h-[32px]">
+                                      {goal.description || "Chưa có mô tả"}
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <div className="shrink-0">
+                                  {active ? (
+                                    <Badge variant="outline" className="text-emerald-600 border-emerald-500/40 bg-emerald-500/10 font-semibold">
+                                      Đang bật
+                                    </Badge>
+                                  ) : (
+                                    <Badge variant="outline" className="text-muted-foreground border-border bg-muted/60 font-medium">
+                                      Đã tắt
+                                    </Badge>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="rounded-xl bg-muted/45 border border-border/50 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                                <span className="text-muted-foreground font-medium truncate" title={getMetricDisplayLabel(goal.metric_key, collections, goalMetrics)}>
+                                  {getMetricDisplayLabel(goal.metric_key, collections, goalMetrics)}
+                                </span>
+                                <span className="font-bold text-foreground bg-background border border-border/70 rounded-md px-2 py-0.5 tabular-nums shrink-0">
+                                  Mục tiêu: {goal.target_value}
+                                </span>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+                                <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 tabular-nums">
+                                  <CircleDollarSign className="w-3.5 h-3.5 shrink-0" /> {goal.reward_coin} Coin
+                                </span>
+                                <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl border border-blue-500/20 bg-blue-500/10 text-blue-600 dark:text-blue-400 tabular-nums">
+                                  <Zap className="w-3.5 h-3.5 shrink-0" /> {goal.reward_exp} EXP
+                                </span>
+                              </div>
+
+                              <div className="flex items-center gap-2 pt-3 border-t border-border/60 mt-auto">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="flex-1 text-xs h-9 rounded-xl font-medium"
+                                  onClick={() => openGoalDetail(goal)}
+                                >
+                                  <Eye className="w-3.5 h-3.5 mr-1.5" /> Chi tiết
+                                </Button>
+                                {active ? (
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="flex-1 text-xs h-9 rounded-xl font-medium text-rose-600 border-rose-500/30 hover:bg-rose-500/10 hover:text-rose-700"
+                                    onClick={() => handleToggleGoalActive(goal)}
+                                  >
+                                    Gỡ xuống
+                                  </Button>
+                                ) : (
+                                  <Button
+                                    size="sm"
+                                    className="flex-1 text-xs h-9 rounded-xl font-medium bg-emerald-600 hover:bg-emerald-700 text-white"
+                                    onClick={() => handleToggleGoalActive(goal)}
+                                  >
+                                    Kích hoạt
+                                  </Button>
+                                )}
+                                <Button
+                                  variant="outline"
+                                  size="icon"
+                                  className="h-9 w-9 rounded-xl shrink-0 text-muted-foreground hover:text-destructive hover:border-destructive/40 hover:bg-destructive/10"
+                                  title="Xóa nhiệm vụ"
+                                  onClick={() => setDeleteTarget({ kind: "goal", id: goal.id, title: goal.title })}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </Button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                        {scopedGoals.length === 0 && (
+                          <div className="col-span-full text-center py-12 border border-dashed rounded-xl text-muted-foreground">
+                            Không có nhiệm vụ nào.
+                          </div>
                         )}
                       </div>
-                      <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary mb-3">
-                        <Target className="w-5 h-5" />
-                      </div>
-                      <h3 className="font-bold text-base mb-1 pr-16">{goal.title}</h3>
-                      <p className="text-xs text-muted-foreground mb-2 line-clamp-2 min-h-[32px]">{goal.description || "Chưa có mô tả"}</p>
-                      <p className="text-[11px] font-medium text-muted-foreground mb-3">
-                        Chỉ số: <span className="text-foreground font-semibold">{getMetricDisplayLabel(goal.metric_key, collections)}</span> (Mục tiêu: {goal.target_value})
-                      </p>
-
-                      <div className="flex items-center gap-5 text-sm font-bold mb-5">
-                        <div className="flex items-center gap-2 text-emerald-600">
-                          <CircleDollarSign className="h-4 w-4" /> {goal.reward_coin} Coin
-                        </div>
-                        <div className="flex items-center gap-2 text-blue-600">
-                          <Shield className="w-4 h-4 fill-blue-500" /> {goal.reward_exp} EXP
-                        </div>
-                      </div>
-
-                      <div className="flex gap-2 mt-auto">
-                        <Button variant="secondary" className="flex-1 text-xs h-8" onClick={() => openGoalDetail(goal)}>
-                          <Eye className="w-3.5 h-3.5 mr-1.5" /> Chi tiết
-                        </Button>
-                        {goal.is_active ? (
-                          <Button className="flex-1 text-xs h-8 bg-rose-500 hover:bg-rose-600 text-destructive-foreground" onClick={() => handleToggleGoalActive(goal)}>
-                            Gỡ xuống
-                          </Button>
-                        ) : (
-                          <Button className="flex-1 text-xs h-8 bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => handleToggleGoalActive(goal)}>
-                            Kích hoạt
-                          </Button>
-                        )}
-                        <Button
-                          variant="outline"
-                          size="icon"
-                          className="h-8 w-8 shrink-0 text-destructive border-destructive/30 hover:bg-destructive/10"
-                          title="Xóa nhiệm vụ"
-                          onClick={() => setDeleteTarget({ kind: "goal", id: goal.id, title: goal.title })}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                  {goals.filter(g => g.type === type).length === 0 && (
-                    <div className="col-span-full text-center py-12 border border-dashed rounded-xl text-muted-foreground">
-                      Không có nhiệm vụ nào.
-                    </div>
-                  )}
-                </div>
-              </TabsContent>
-            ))}
-          </Tabs>
+                    </TabsContent>
+                  );
+                })}
+              </Tabs>
+            </div>
+          </div>
         </TabsContent>
 
-        <TabsContent value="achievements" className="bg-card border rounded-xl shadow-sm p-6">
-          <Tabs value={achieveTab} onValueChange={setAchieveTab} className="w-full">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b mb-6">
+        {/* ── ACHIEVEMENTS TAB ── */}
+        <TabsContent value="achievements">
+          <div className="bg-card border rounded-xl shadow-sm overflow-hidden">
+            <div className="px-6 pt-1 border-b bg-muted/15 flex flex-wrap items-center justify-between gap-3">
               <UnderlineTabBar
                 layoutId="admin-economy-achieve-subtabs"
                 value={achieveTab}
                 onChange={setAchieveTab}
                 className="border-b-0"
                 tabs={[
-                  { value: "LEARNING", label: "Học tập" },
-                  { value: "STREAK", label: "Chuỗi ngày" },
-                  { value: "PVP", label: "Thách đấu" },
-                  { value: "COLLECTION", label: "Bộ sưu tập" },
+                  { value: "LEARNING", label: "Học tập", badge: achievements.filter(a => a.category === "LEARNING").length },
+                  { value: "STREAK", label: "Chuỗi ngày", badge: achievements.filter(a => a.category === "STREAK").length },
+                  { value: "PVP", label: "Thách đấu", badge: achievements.filter(a => a.category === "PVP").length },
+                  { value: "COLLECTION", label: "Bộ sưu tập", badge: achievements.filter(a => a.category === "COLLECTION").length },
                 ]}
               />
-              <Button
-                size="sm"
-                className="mb-1.5"
-                onClick={() => {
-                  const defaultMetric =
-                    achieveTab === "COLLECTION"
-                      ? collections[0]
-                        ? `${COLLECTION_ITEMS_METRIC_PREFIX}${collections[0].id}`
-                        : "collection_completed"
-                      : achieveTab === "PVP"
-                        ? "pvp_match_played"
-                        : achieveTab === "STREAK"
-                          ? "current_streak"
-                          : "vocab_studied";
-                  const defaultTarget =
-                    achieveTab === "COLLECTION" && collections[0]
-                      ? Math.max(1, Number(collections[0].total_items || 1))
-                      : 10;
-                  setEditAchieveFields({
-                    category: achieveTab as AdminAchievement["category"],
-                    icon: achieveTab === "COLLECTION" ? "BookImage" : achieveTab === "PVP" ? "Swords" : achieveTab === "STREAK" ? "Flame" : "Trophy",
-                    metric_key: defaultMetric,
-                    target_value: defaultTarget,
-                    reward_coin: 200,
-                    reward_diamond: 10,
-                    reward_exp: 150,
-                  });
-                  setIsCreatingAchieve(true);
-                }}
-              >
-                Thêm Thành Tựu
-              </Button>
+              <span className="text-xs font-medium text-muted-foreground pb-1">
+                Đang phát hành:{" "}
+                <span className="font-bold text-foreground tabular-nums">
+                  {achievements.filter(a => a.category === achieveTab && !a.is_deleted).length} / {achievements.filter(a => a.category === achieveTab).length}
+                </span>
+              </span>
             </div>
 
-            {(["LEARNING", "STREAK", "PVP", "COLLECTION"] as const).map(cat => (
-              <TabsContent key={cat} value={cat} className="mt-0">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {achievements.filter(a => a.category === cat).map(achieve => (
-                    <div key={achieve.id} className={`p-5 rounded-xl border relative transition-all ${!achieve.is_deleted ? 'bg-primary/5 border-primary/30 shadow-sm' : 'bg-background hover:bg-muted/30 opacity-70'}`}>
-                      <div className="absolute top-4 right-4">
-                        {!achieve.is_deleted ? (
-                          <Badge variant="outline" className="text-emerald-500 border-emerald-500 bg-emerald-500/10">Đang phát hành</Badge>
-                        ) : (
-                          <Badge variant="outline" className="text-destructive border-destructive bg-destructive/10">Đã ẩn</Badge>
+            <div className="p-6">
+              <Tabs value={achieveTab} onValueChange={setAchieveTab} className="w-full">
+                {(["LEARNING", "STREAK", "PVP", "COLLECTION"] as const).map(cat => {
+                  const scopedAchieves = achievements.filter(a => a.category === cat);
+                  return (
+                    <TabsContent key={cat} value={cat} className="mt-0">
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                        {scopedAchieves.map(achieve => {
+                          const published = !achieve.is_deleted;
+                          const iconTheme = getGamificationIconTheme(achieve.icon, achieve.category, published);
+                          return (
+                            <div
+                              key={achieve.id}
+                              className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-all duration-200 ${published
+                                ? "bg-card border-border/80 shadow-xs hover:shadow-md hover:border-primary/35"
+                                : "bg-muted/20 border-dashed border-border/80 opacity-75"
+                                }`}
+                            >
+                              <div className="flex items-start justify-between gap-3">
+                                <div className="flex items-start gap-3.5 min-w-0">
+                                  <div className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${iconTheme}`}>
+                                    {renderGamificationIcon(achieve.icon, "w-5 h-5")}
+                                  </div>
+                                  <div className="min-w-0">
+                                    <h3 className="font-bold text-base leading-snug text-foreground truncate" title={achieve.title}>
+                                      {achieve.title}
+                                    </h3>
+                                    <p className="text-xs text-muted-foreground mt-1 line-clamp-2 min-h-[32px]">
+                                      {achieve.description || "Chưa có mô tả"}
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <div className="shrink-0">
+                                  {published ? (
+                                    <Badge variant="outline" className="text-emerald-600 border-emerald-500/40 bg-emerald-500/10 font-semibold">
+                                      Phát hành
+                                    </Badge>
+                                  ) : (
+                                    <Badge variant="outline" className="text-muted-foreground border-border bg-muted/60 font-medium">
+                                      Đã ẩn
+                                    </Badge>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="rounded-xl bg-muted/45 border border-border/50 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                                <span className="text-muted-foreground font-medium truncate" title={getMetricDisplayLabel(achieve.metric_key, collections, achievementMetrics)}>
+                                  {getMetricDisplayLabel(achieve.metric_key, collections, achievementMetrics)}
+                                </span>
+                                <span className="font-bold text-foreground bg-background border border-border/70 rounded-md px-2 py-0.5 tabular-nums shrink-0">
+                                  Mục tiêu: {achieve.target_value}
+                                </span>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+                                <span className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-fuchsia-500/20 bg-fuchsia-500/10 text-fuchsia-600 dark:text-fuchsia-400 tabular-nums">
+                                  <Gem className="w-3.5 h-3.5 shrink-0" /> {achieve.reward_diamond}
+                                </span>
+                                <span className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 tabular-nums">
+                                  <CircleDollarSign className="w-3.5 h-3.5 shrink-0" /> {achieve.reward_coin}
+                                </span>
+                                <span className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-blue-500/20 bg-blue-500/10 text-blue-600 dark:text-blue-400 tabular-nums">
+                                  <Zap className="w-3.5 h-3.5 shrink-0" /> {achieve.reward_exp} EXP
+                                </span>
+                              </div>
+
+                              <div className="flex items-center gap-2 pt-3 border-t border-border/60 mt-auto">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="flex-1 text-xs h-9 rounded-xl font-medium"
+                                  onClick={() => openAchieveDetail(achieve)}
+                                >
+                                  <Eye className="w-3.5 h-3.5 mr-1.5" /> Chi tiết
+                                </Button>
+                                {published ? (
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="flex-1 text-xs h-9 rounded-xl font-medium text-rose-600 border-rose-500/30 hover:bg-rose-500/10 hover:text-rose-700"
+                                    onClick={() => handleToggleAchieveActive(achieve)}
+                                  >
+                                    Ngưng phát hành
+                                  </Button>
+                                ) : (
+                                  <Button
+                                    size="sm"
+                                    className="flex-1 text-xs h-9 rounded-xl font-medium bg-emerald-600 hover:bg-emerald-700 text-white"
+                                    onClick={() => handleToggleAchieveActive(achieve)}
+                                  >
+                                    Phát hành
+                                  </Button>
+                                )}
+                                <Button
+                                  variant="outline"
+                                  size="icon"
+                                  className="h-9 w-9 rounded-xl shrink-0 text-muted-foreground hover:text-destructive hover:border-destructive/40 hover:bg-destructive/10"
+                                  title="Xóa thành tựu"
+                                  onClick={() => setDeleteTarget({ kind: "achievement", id: achieve.id, title: achieve.title })}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </Button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                        {scopedAchieves.length === 0 && (
+                          <div className="col-span-full text-center py-12 border border-dashed rounded-xl text-muted-foreground">
+                            Không có thành tựu nào.
+                          </div>
                         )}
                       </div>
-                      <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary mb-3">
-                        <Trophy className="w-5 h-5" />
-                      </div>
-                      <h3 className="font-bold text-base mb-1 pr-16">{achieve.title}</h3>
-                      <p className="text-xs text-muted-foreground mb-2 line-clamp-2 min-h-[32px]">{achieve.description || "Chưa có mô tả"}</p>
-                      <p className="text-[11px] font-medium text-muted-foreground mb-3">
-                        Chỉ số: <span className="text-foreground font-semibold">{getMetricDisplayLabel(achieve.metric_key, collections)}</span> (Mục tiêu: {achieve.target_value})
-                      </p>
-
-                      <div className="flex items-center gap-5 text-sm font-bold mb-5 flex-wrap">
-                        <div className="flex items-center gap-2 text-emerald-600">
-                          <CircleDollarSign className="h-4 w-4" /> {achieve.reward_coin}
-                        </div>
-                        <div className="flex items-center gap-2 text-blue-600">
-                          <Shield className="w-4 h-4 fill-blue-500" /> {achieve.reward_exp} EXP
-                        </div>
-                        <div className="flex items-center gap-2 text-fuchsia-500">
-                          <Gem className="w-4 h-4 text-fuchsia-500" /> {achieve.reward_diamond}
-                        </div>
-                      </div>
-
-                      <div className="flex gap-2 mt-auto">
-                        <Button variant="secondary" className="flex-1 text-xs h-8" onClick={() => openAchieveDetail(achieve)}>
-                          <Eye className="w-3.5 h-3.5 mr-1.5" /> Chi tiết
-                        </Button>
-                        {!achieve.is_deleted ? (
-                          <Button className="flex-1 text-xs h-8 bg-rose-500 hover:bg-rose-600 text-destructive-foreground" onClick={() => handleToggleAchieveActive(achieve)}>
-                            Ngưng phát hành
-                          </Button>
-                        ) : (
-                          <Button className="flex-1 text-xs h-8 bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => handleToggleAchieveActive(achieve)}>
-                            Phát hành
-                          </Button>
-                        )}
-                        <Button
-                          variant="outline"
-                          size="icon"
-                          className="h-8 w-8 shrink-0 text-destructive border-destructive/30 hover:bg-destructive/10"
-                          title="Xóa thành tựu"
-                          onClick={() => setDeleteTarget({ kind: "achievement", id: achieve.id, title: achieve.title })}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                  {achievements.filter(a => a.category === cat).length === 0 && (
-                    <div className="col-span-full text-center py-12 border border-dashed rounded-xl text-muted-foreground">
-                      Không có thành tựu nào.
-                    </div>
-                  )}
-                </div>
-              </TabsContent>
-            ))}
-          </Tabs>
+                    </TabsContent>
+                  );
+                })}
+              </Tabs>
+            </div>
+          </div>
         </TabsContent>
       </Tabs>
 
@@ -1489,8 +1734,8 @@ export function AdminView() {
 
             <div className="space-y-5 py-2">
               <div className="flex items-center gap-4">
-                <div className="w-16 h-16 rounded-xl shadow-sm border bg-primary/10 flex items-center justify-center text-primary shrink-0">
-                  <Target className="w-8 h-8" />
+                <div className={`w-14 h-14 rounded-2xl border flex items-center justify-center shrink-0 ${getGamificationIconTheme(editGoalFields.icon || selectedGoal.icon, editGoalFields.type || selectedGoal.type, Boolean(selectedGoal.is_active))}`}>
+                  {renderGamificationIcon(String(editGoalFields.icon || selectedGoal.icon), "w-7 h-7")}
                 </div>
                 <div>
                   <h3 className="font-bold text-lg">{selectedGoal.title}</h3>
@@ -1540,10 +1785,8 @@ export function AdminView() {
                           onChange={(e) => setEditGoalFields(f => ({ ...f, metric_key: e.target.value }))}
                           autoFocus
                         >
-                          {GOAL_METRIC_OPTIONS.map((opt) => (
-                            <option key={opt.value} value={opt.value}>{opt.label}</option>
-                          ))}
-                          {editGoalFields.metric_key && !GOAL_METRIC_OPTIONS.some((o) => o.value === editGoalFields.metric_key) && (
+                          {renderGroupedMetricOptions(goalMetrics, false)}
+                          {editGoalFields.metric_key && !goalMetrics.some((o) => o.key === editGoalFields.metric_key) && (
                             <option value={editGoalFields.metric_key}>{editGoalFields.metric_key}</option>
                           )}
                         </select>
@@ -1562,7 +1805,7 @@ export function AdminView() {
                     ) : (
                       <p className="flex-1 text-sm font-medium break-all">
                         {field === "metric_key"
-                          ? getMetricDisplayLabel(editGoalFields.metric_key, collections)
+                          ? getMetricDisplayLabel(editGoalFields.metric_key, collections, goalMetrics)
                           : field === "type"
                             ? (editGoalFields.type === "WEEKLY" ? "Hàng tuần (WEEKLY)" : "Hàng ngày (DAILY)")
                             : String(editGoalFields[field] ?? "")}
@@ -1637,9 +1880,7 @@ export function AdminView() {
                 value={editGoalFields.metric_key || "pvp_match_played"}
                 onChange={e => setEditGoalFields(f => ({ ...f, metric_key: e.target.value }))}
               >
-                {GOAL_METRIC_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>{opt.label}</option>
-                ))}
+                {renderGroupedMetricOptions(goalMetrics, false)}
               </select>
             </div>
             <div className="grid grid-cols-2 gap-4">
@@ -1656,15 +1897,20 @@ export function AdminView() {
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-medium">Icon (Lucide)</label>
-                <select
-                  className="w-full p-2 rounded-md border bg-background text-sm"
-                  value={editGoalFields.icon || "Target"}
-                  onChange={e => setEditGoalFields(f => ({ ...f, icon: e.target.value }))}
-                >
-                  {GAMIFICATION_ICON_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                  ))}
-                </select>
+                <div className="flex items-center gap-2">
+                  <div className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${getGamificationIconTheme(editGoalFields.icon || "Swords", editGoalFields.type || goalTab, true)}`}>
+                    {renderGamificationIcon(editGoalFields.icon || "Swords", "w-4 h-4")}
+                  </div>
+                  <select
+                    className="flex-1 p-2 rounded-md border bg-background text-sm min-w-0"
+                    value={editGoalFields.icon || "Swords"}
+                    onChange={e => setEditGoalFields(f => ({ ...f, icon: e.target.value }))}
+                  >
+                    {GAMIFICATION_ICON_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>{opt.label}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-4">
@@ -1717,8 +1963,8 @@ export function AdminView() {
 
             <div className="space-y-5 py-2">
               <div className="flex items-center gap-4">
-                <div className="w-16 h-16 rounded-xl shadow-sm border bg-primary/10 flex items-center justify-center text-primary shrink-0">
-                  <Trophy className="w-8 h-8" />
+                <div className={`w-14 h-14 rounded-2xl border flex items-center justify-center shrink-0 ${getGamificationIconTheme(editAchieveFields.icon || selectedAchievement.icon, editAchieveFields.category || selectedAchievement.category, !selectedAchievement.is_deleted)}`}>
+                  {renderGamificationIcon(String(editAchieveFields.icon || selectedAchievement.icon), "w-7 h-7")}
                 </div>
                 <div>
                   <h3 className="font-bold text-lg">{selectedAchievement.title}</h3>
@@ -1788,11 +2034,8 @@ export function AdminView() {
                               }}
                               autoFocus
                             >
-                              {ACHIEVEMENT_METRIC_OPTIONS.map((opt) => (
-                                <option key={opt.value} value={opt.value}>{opt.label}</option>
-                              ))}
-                              <option value="__COLLECTION_ITEMS__">Tiến độ sở hữu Collection cụ thể</option>
-                              {metricVal && !isCollectionSpecificMetric && !ACHIEVEMENT_METRIC_OPTIONS.some((o) => o.value === metricVal) && (
+                              {renderGroupedMetricOptions(achievementMetrics, true)}
+                              {metricVal && !isCollectionSpecificMetric && !achievementMetrics.some((o) => o.key === metricVal) && (
                                 <option value={metricVal}>{metricVal}</option>
                               )}
                             </select>
@@ -1830,7 +2073,7 @@ export function AdminView() {
                       ) : (
                         <p className="flex-1 text-sm font-medium break-all">
                           {field === "metric_key"
-                            ? getMetricDisplayLabel(editAchieveFields.metric_key, collections)
+                            ? getMetricDisplayLabel(editAchieveFields.metric_key, collections, achievementMetrics)
                             : String(editAchieveFields[field] ?? "")}
                         </p>
                       )}
@@ -1847,7 +2090,7 @@ export function AdminView() {
               <div className="grid grid-cols-3 gap-6 border-b pb-4 last:border-0">
                 {([
                   { label: "Coin", field: "reward_coin", type: "number", icon: <CircleDollarSign className="w-4 h-4 text-emerald-600" /> },
-                  { label: "EXP", field: "reward_exp", type: "number", icon: <Shield className="w-4 h-4 text-blue-500 fill-blue-500" /> },
+                  { label: "EXP", field: "reward_exp", type: "number", icon: <Zap className="w-4 h-4 text-blue-500" /> },
                   { label: "Kim cương", field: "reward_diamond", type: "number", icon: <Gem className="w-4 h-4 text-fuchsia-500" /> },
                 ] as const).map(({ label, field, type, icon }) => (
                   <div key={field} className="flex flex-col gap-1.5">
@@ -1959,10 +2202,7 @@ export function AdminView() {
                       }
                     }}
                   >
-                    {ACHIEVEMENT_METRIC_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>{opt.label}</option>
-                    ))}
-                    <option value="__COLLECTION_ITEMS__">Tiến độ sở hữu Collection cụ thể</option>
+                    {renderGroupedMetricOptions(achievementMetrics, true)}
                   </select>
                   {isColSpecific && collections.length > 0 && (
                     <select
@@ -1999,15 +2239,20 @@ export function AdminView() {
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-medium">Icon (Lucide)</label>
-                <select
-                  className="w-full p-2 rounded-md border bg-background text-sm"
-                  value={editAchieveFields.icon || "Trophy"}
-                  onChange={e => setEditAchieveFields(f => ({ ...f, icon: e.target.value }))}
-                >
-                  {GAMIFICATION_ICON_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                  ))}
-                </select>
+                <div className="flex items-center gap-2">
+                  <div className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${getGamificationIconTheme(editAchieveFields.icon || "Trophy", editAchieveFields.category || achieveTab, true)}`}>
+                    {renderGamificationIcon(editAchieveFields.icon || "Trophy", "w-4 h-4")}
+                  </div>
+                  <select
+                    className="flex-1 p-2 rounded-md border bg-background text-sm min-w-0"
+                    value={editAchieveFields.icon || "Trophy"}
+                    onChange={e => setEditAchieveFields(f => ({ ...f, icon: e.target.value }))}
+                  >
+                    {GAMIFICATION_ICON_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>{opt.label}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
             </div>
             <div className="grid grid-cols-3 gap-4">

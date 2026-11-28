@@ -165,7 +165,10 @@ export const syncUserAchievementSnapshots = async (userId: string) => {
         `SELECT id, target_value, metric_key
          FROM achievement_definitions
          WHERE is_deleted = FALSE
-           AND (metric_key LIKE 'collection_items:%' OR metric_key IN ('collection_completed', 'current_streak', 'total_active_days'))`
+           AND (
+               metric_key LIKE 'collection_items:%'
+               OR metric_key IN ('collection_completed', 'current_streak', 'total_active_days', 'user_level', 'pvp_win_streak')
+           )`
     );
     const defs = defRows as Array<{ id: string; target_value: number; metric_key: string }>;
     if (defs.length === 0) return;
@@ -200,11 +203,13 @@ export const syncUserAchievementSnapshots = async (userId: string) => {
     }
 
     const [walletRows] = await pool.execute(
-        `SELECT current_streak, longest_streak FROM wallets WHERE user_id = ?`,
+        `SELECT current_streak, longest_streak, level, arena_longest_win_streak FROM wallets WHERE user_id = ?`,
         [userId]
     );
     const wallet = (walletRows as any[])[0];
     const bestStreak = Math.max(Number(wallet?.current_streak || 0), Number(wallet?.longest_streak || 0));
+    const currentLevel = Number(wallet?.level || 1);
+    const bestPvpWinStreak = Number(wallet?.arena_longest_win_streak || 0);
     const hasClaimCols = await hasAchievementClaimColumns();
 
     for (const def of defs) {
@@ -220,6 +225,10 @@ export const syncUserAchievementSnapshots = async (userId: string) => {
             allowExactOverwrite = true;
         } else if (def.metric_key === 'current_streak') {
             liveValue = bestStreak;
+        } else if (def.metric_key === 'user_level') {
+            liveValue = currentLevel;
+        } else if (def.metric_key === 'pvp_win_streak') {
+            liveValue = bestPvpWinStreak;
         }
 
         if (liveValue === null || (liveValue <= 0 && !allowExactOverwrite)) continue;

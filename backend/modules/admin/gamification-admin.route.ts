@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { requireAuth } from '../../middlewares/requireAuth';
 import { requireRole } from '../../middlewares/requireRole';
 import {
+    getGamificationMetrics,
     getAllGoals, toggleGoalActive, createGoal, updateGoal, deleteGoal,
     getAllAchievements, createAchievement, updateAchievement, toggleAchievementActive, deleteAchievement,
     getAllCollections, createCollection, updateCollection, deleteCollection, toggleCollectionActive,
@@ -12,6 +13,9 @@ const router = Router();
 
 router.use(requireAuth);
 router.use(requireRole(['admin']));
+
+// Metric Catalog
+router.get('/metrics', getGamificationMetrics);
 
 // Goals
 router.get('/goals', getAllGoals);
