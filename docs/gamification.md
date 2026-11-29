@@ -22,7 +22,27 @@
 
 ---
 
-# 🏆 THU THẬP & DANH SÁCH BỘ SƯU TẬP (ACHIEVEMENTS & COLLECTIONS)
+# 🏆 HỆ THỐNG NHIỆM VỤ, THÀNH TỰU & BỘ SƯU TẬP (QUESTS, ACHIEVEMENTS & COLLECTIONS)
+
+## 1. Cơ chế Nhiệm vụ (Quests) & Giới hạn 3 nhiệm vụ hoạt động
+- Bảng định nghĩa nhiệm vụ `daily_goal_definitions` hỗ trợ hai chu kỳ `DAILY` (hàng ngày) và `WEEKLY` (hàng tuần), thưởng **LexiCoin** và **EXP** (hiển thị với icon `Zap`).
+- Hệ thống áp dụng giới hạn cứng **tối đa 3 nhiệm vụ `DAILY` và 3 nhiệm vụ `WEEKLY`** có `is_active = TRUE` cùng lúc (`MAX_ACTIVE_GOALS_PER_TYPE = 3`). Admin muốn bật nhiệm vụ thứ 4 phải tắt bớt 1 nhiệm vụ đang hoạt động qua trang quản trị `Shop & Gamification` (`AdminEconomyView.tsx`).
+- API `GET /api/admin/gamification/metrics` trả về **Metric Registry** tách biệt hai nhóm chỉ số: nhóm hoạt động lặp lại cho Nhiệm vụ (`GOAL`: `pvp_match_played`, `pvp_win`, `vocab_studied`, `shadowing_sentences`, `shadowing_high_score` >= 90%, `shadowing_minutes_studied`, `lessons_completed`, `total_coin_spent`) và nhóm cột mốc dài hạn dành riêng cho Thành tựu (`ACHIEVEMENT`: `current_streak`, `total_active_days`, `user_level`, `pvp_win_streak`, `collection_completed` và `collection_items:<collection_id>`).
+
+## 2. Cơ chế Thành tựu (Achievements) & Nhận thưởng Kim cương
+- Bảng `user_achievements` bổ sung hai cột `is_claimed BOOLEAN NOT NULL DEFAULT FALSE` và `claimed_at TIMESTAMP NULL` (trong `backend/database/migration_gamification_rewards.sql`) để tách riêng trạng thái **đã mở khóa** (`is_unlocked = TRUE`) khỏi trạng thái **đã nhận thưởng** (`is_claimed = TRUE`).
+- Thành tựu đã hoàn thành nhưng chưa nhận thưởng sẽ hiển thị hiệu ứng thẻ sáng lấp lánh (`.achievement-unclaimed-card`) cùng nút **Nhận thưởng** (mức thưởng tối thiểu từ **10 Kim cương** trở lên, kèm Coin và EXP). Khi người dùng bấm nhận, hệ thống mở modal xác nhận và gọi `POST /api/gamification/achievements/claim/:achievementId` (ACID Transaction với `FOR UPDATE`), kích hoạt pháo hoa (`triggerAchievementConfetti`) rồi đưa thẻ về trạng thái tĩnh với vòng tròn tiến trình `100%` (`AchievementProgressRing`).
+- Hàm `syncUserAchievementSnapshots` trong `gamification-repository.ts` tự động đồng bộ tiến trình thực tế cho các thành tựu bộ sưu tập qua metric `collection_items:<collection_id>` (đếm đúng số vật phẩm đang sở hữu trên tổng vật phẩm của bộ sưu tập tương ứng), chuỗi ngày học (`current_streak`), cấp độ (`user_level`) và chuỗi thắng PvP (`pvp_win_streak`).
+
+## 3. Giao diện Bộ sưu tập (Collections Vault) & Chống Spoil Ảnh
+- Giao diện `AchievementsView.tsx` sử dụng thanh chuyển tab mượt `SegmentedTabBar` cho 4 tab chính (`Quests`, `Achievements`, `Collections`, `Leaderboard`) và `UnderlineTabBar` cho bộ lọc danh mục con trong `Achievements`.
+- Vật phẩm trong Bộ sưu tập được tách thành 3 trạng thái rõ ràng thông qua component `MysteryLockedArtwork`:
+  - **`OWNED`**: Đã sở hữu — hiển thị nguyên vẹn hình ảnh và trạng thái trang bị.
+  - **`UNLOCKED_UNOWNED`**: Đủ cấp độ mở khóa nhưng chưa mua — hiển thị hình ảnh rõ nét, nhãn trạng thái **Chưa sở hữu** (không kèm icon ổ khóa/chấm tròn) và nút **"Đến cửa hàng"** (Right Arrow).
+  - **`LOCKED`**: Chưa đạt cấp độ yêu cầu — sử dụng màn che ẩn họa tiết thay vì chỉ làm mờ nhẹ ảnh gốc, ngăn người dùng xem trước (spoil) toàn bộ artwork cấp cao tới Level 120.
+- Lưới hiển thị Avatar trong mỗi bộ sưu tập chừa sẵn tối đa **6 ô/hàng**, hỗ trợ mở rộng thêm asset về sau.
+
+## 4. Danh sách Bộ sưu tập (14 Collections)
 
 ## 🏜️ Collection 1: Kẻ Du Mục Sa Mạc (Desert Nomads)
 *Đây là vùng đất khởi đầu, khô cằn nhưng ẩn chứa sức sống mãnh liệt.*

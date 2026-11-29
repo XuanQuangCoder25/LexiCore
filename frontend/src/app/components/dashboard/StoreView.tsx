@@ -19,6 +19,8 @@ import {
   Sparkles,
   Power,
   RotateCcw,
+  Clock,
+  Ticket,
 } from "lucide-react";
 import { optimizeImageUrl } from "../../services/arena-service";
 import { StoreShimmerGrid } from "./store/StoreEffects";
@@ -40,6 +42,8 @@ interface StoreItem {
   price_type?: "COIN" | "DIAMOND" | string;
   type: string;
   required_level?: number;
+  discount_percent?: number;
+  duration_days?: number;
   is_owned?: boolean | number;
   owned_quantity?: number;
   is_item_active?: boolean | number;
@@ -50,12 +54,17 @@ interface StoreItem {
 
 interface InventoryItem {
   id: string;
+  voucher_id?: string;
   name: string;
   description: string;
   type: string;
   quantity: number;
   is_active?: boolean | number;
   image_url?: string;
+  discount_percent?: number;
+  duration_days?: number;
+  expires_at?: string;
+  source?: string;
 }
 
 interface MysteryReward {
@@ -66,6 +75,33 @@ interface MysteryReward {
   image_url: string | null;
   rarity: "RARE" | "COMMON";
   isWeekend: boolean;
+  discountPercent?: number;
+  durationDays?: number;
+  expiresAt?: string;
+}
+
+const VOUCHER_TYPES = new Set(["SHOP_VOUCHER", "PAYMENT_VOUCHER"]);
+
+function computeStoreVoucherPrice(originalPrice: number, discountPercent: number) {
+  const base = Math.max(0, Math.round(Number(originalPrice || 0)));
+  if (base <= 0 || discountPercent <= 0) return { finalPrice: base, discountAmount: 0 };
+  const pct = Math.min(95, Math.max(1, Math.round(discountPercent)));
+  const finalPrice = Math.max(1, Math.floor((base * (100 - pct)) / 100));
+  return { finalPrice, discountAmount: Math.max(0, base - finalPrice) };
+}
+
+function formatVoucherExpiry(expiresAt?: string) {
+  if (!expiresAt) return { countdown: "Còn hạn", dateStr: "", isUrgent: false };
+  const expMs = new Date(expiresAt).getTime();
+  if (!Number.isFinite(expMs)) return { countdown: "Còn hạn", dateStr: "", isUrgent: false };
+  const diffMs = Math.max(0, expMs - Date.now());
+  const totalHours = Math.floor(diffMs / (1000 * 60 * 60));
+  const days = Math.floor(totalHours / 24);
+  const hours = totalHours % 24;
+  const dateStr = new Date(expMs).toLocaleDateString("vi-VN");
+  const isUrgent = diffMs <= 48 * 60 * 60 * 1000;
+  const countdown = days > 0 ? `Còn ${days} ngày` : hours > 0 ? `Còn ${hours} giờ` : "Sắp hết hạn";
+  return { countdown, dateStr, isUrgent };
 }
 
 const PERMANENT_ITEM_TYPES = new Set(["AVATAR", "COVER_PHOTO", "THEME"]);
@@ -111,6 +147,7 @@ export function StoreView({
   const [buying, setBuying] = useState(false);
   const [usingItemId, setUsingItemId] = useState<string | null>(null);
   const [confirmItem, setConfirmItem] = useState<StoreItem | null>(null);
+  const [selectedVoucherId, setSelectedVoucherId] = useState<string>("");
   const [mysteryReward, setMysteryReward] = useState<MysteryReward | null>(null);
   const [purchaseSuccess, setPurchaseSuccess] = useState<string | null>(null);
   const [activeMainTab, setActiveMainTab] = useState<"store" | "inventory">(initialMainTab || "store");
@@ -191,13 +228,16 @@ export function StoreView({
     try {
       const res = await fetch(`${API_BASE}/api/store/buy/${item.id}`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
         credentials: "include",
+        body: JSON.stringify(selectedVoucherId ? { voucherId: selectedVoucherId } : {}),
       });
       const data = await res.json();
       if (!res.ok) {
         setErrorMsg(data.message || "Mua hàng thất bại.");
       } else {
         setConfirmItem(null);
+        setSelectedVoucherId("");
 
         if (data.mysteryReward) {
           const reward: MysteryReward = data.mysteryReward;
@@ -288,6 +328,17 @@ export function StoreView({
   };
 
   const ownedItemIds = new Set(inventory.map((i) => i.id));
+  const availableShopVouchers = inventory.filter(
+    (i) =>
+      i.type === "SHOP_VOUCHER" &&
+      Boolean(i.voucher_id) &&
+      (!i.expires_at || new Date(i.expires_at).getTime() > Date.now())
+  );
+  const bestShopVoucherDiscount = availableShopVouchers.reduce(
+    (max, v) => Math.max(max, Number(v.discount_percent || 0)),
+    0
+  );
+
   const filteredStore = storeItems.filter((item) => {
     const cat = getTypeMeta(item.type).category;
     return activeCategory === "all" || cat === activeCategory;
@@ -378,6 +429,7 @@ export function StoreView({
                 const meta = getTypeMeta(item.type);
                 const Icon = meta.icon;
                 const isPermanent = PERMANENT_ITEM_TYPES.has(item.type);
+                const isVoucherItem = VOUCHER_TYPES.has(item.type);
                 const owned = item.is_owned || item.is_owned === 1 || ownedItemIds.has(item.id);
                 const isPermanentOwned = isPermanent && Boolean(owned);
                 const isMysteryBox = item.type === "MYSTERY_BOX";
@@ -387,6 +439,13 @@ export function StoreView({
                 const isDiamond = String(item.price_type || "COIN").toUpperCase() === "DIAMOND";
                 const currentCurrencyBalance = isDiamond ? diamondBalance : balance;
                 const canAfford = currentCurrencyBalance >= item.price;
+                const canAffordWithVoucher =
+                  !canAfford &&
+                  !isVoucherItem &&
+                  !isMysteryBox &&
+                  bestShopVoucherDiscount > 0 &&
+                  currentCurrencyBalance >= computeStoreVoucherPrice(item.price, bestShopVoucherDiscount).finalPrice;
+                const canOpenConfirm = canAfford || canAffordWithVoucher;
                 const reqLevel = Number(item.required_level || 1);
                 const meetsLevel = userLevel >= reqLevel;
 
@@ -431,6 +490,11 @@ export function StoreView({
                             <span className={`inline-block text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full border ${meta.badgeClass}`}>
                               {meta.label}
                             </span>
+                            {isVoucherItem && Number(item.discount_percent || 0) > 0 && (
+                              <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                                -{item.discount_percent}%
+                              </span>
+                            )}
                             {!isPermanent && ownedQty > 0 && (
                               <span className="inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-muted text-muted-foreground border">
                                 Đang có: {ownedQty}
@@ -444,6 +508,12 @@ export function StoreView({
                           </div>
                           <p className="font-semibold leading-tight">{item.name}</p>
                           <p className="text-xs text-muted-foreground mt-1">{item.description}</p>
+                          {isVoucherItem && (
+                            <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400 mt-1.5">
+                              <Clock className="w-3 h-3 shrink-0" />
+                              HSD: {item.duration_days || 14} ngày sau khi nhận
+                            </p>
+                          )}
                           {reqLevel > 1 && (
                             <p
                               className={`text-[11px] font-semibold mt-1.5 ${
@@ -488,20 +558,23 @@ export function StoreView({
                                   ? "bg-fuchsia-600 hover:bg-fuchsia-700"
                                   : "bg-emerald-500 hover:bg-emerald-600"
                               }`}
-                              disabled={!canAfford || !meetsLevel}
+                              disabled={!canOpenConfirm || !meetsLevel}
                               onClick={() => {
                                 setErrorMsg(null);
+                                setSelectedVoucherId("");
                                 setConfirmItem(item);
                               }}
                             >
-                              {(!meetsLevel || !canAfford) && <Lock className="h-3 w-3 mr-1" />}
+                              {(!meetsLevel || !canOpenConfirm) && <Lock className="h-3 w-3 mr-1" />}
                               {!meetsLevel
                                 ? `Cấp ${reqLevel}`
                                 : canAfford
                                   ? (isMysteryBox ? "Mở rương" : "Buy Now")
-                                  : isDiamond
-                                    ? "Thiếu kim cương"
-                                    : "Thiếu xu"}
+                                  : canAffordWithVoucher
+                                    ? "Dùng Voucher"
+                                    : isDiamond
+                                      ? "Thiếu kim cương"
+                                      : "Thiếu xu"}
                             </Button>
                           )}
                         </div>
@@ -541,6 +614,8 @@ export function StoreView({
                 const isEquipped =
                   (item.type === "AVATAR" && item.image_url === equippedAvatar) ||
                   (item.type === "COVER_PHOTO" && item.image_url === equippedCover);
+                const isVoucher = VOUCHER_TYPES.has(item.type);
+                const voucherExpiry = isVoucher ? formatVoucherExpiry(item.expires_at) : null;
                 const isToggleBooster = TOGGLEABLE_BOOSTER_TYPES.has(item.type);
                 const isBoosterActive = isToggleBooster && Boolean(item.is_active);
                 const isStreakRestore = item.type === "STREAK_RESTORE";
@@ -548,7 +623,7 @@ export function StoreView({
 
                 return (
                   <motion.div
-                    key={`${activeInventoryCategory}-${item.id}`}
+                    key={`${activeInventoryCategory}-${item.voucher_id || item.id}`}
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.22, delay: Math.min(idx * 0.04, 0.35) }}
@@ -558,7 +633,9 @@ export function StoreView({
                       className={`transition-shadow duration-200 hover:shadow-md h-full ${
                         isEquipped || isBoosterActive
                           ? "border-emerald-500/45 bg-emerald-500/5"
-                          : ""
+                          : isVoucher && voucherExpiry?.isUrgent
+                            ? "border-amber-500/40"
+                            : ""
                       }`}
                     >
                       <CardContent className="p-4 flex flex-col justify-between gap-3 h-full">
@@ -582,11 +659,32 @@ export function StoreView({
                             )}
                           </div>
                           <div className="flex-1 min-w-0">
-                            <span className={`inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded border mb-1 ${meta.badgeClass}`}>
-                              {meta.label}
-                            </span>
+                            <div className="flex flex-wrap items-center gap-1 mb-1">
+                              <span className={`inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded border ${meta.badgeClass}`}>
+                                {meta.label}
+                              </span>
+                              {isVoucher && Number(item.discount_percent || 0) > 0 && (
+                                <span className="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                                  -{item.discount_percent}%
+                                </span>
+                              )}
+                            </div>
                             <p className="font-medium truncate leading-tight">{item.name}</p>
-                            <p className="text-xs text-muted-foreground mt-0.5">Số lượng: {item.quantity}</p>
+                            {isVoucher && voucherExpiry ? (
+                              <p
+                                className={`inline-flex items-center gap-1 text-[11px] font-semibold mt-0.5 ${
+                                  voucherExpiry.isUrgent
+                                    ? "text-amber-600 dark:text-amber-400"
+                                    : "text-emerald-600 dark:text-emerald-400"
+                                }`}
+                              >
+                                <Clock className="w-3 h-3 shrink-0" />
+                                {voucherExpiry.countdown}
+                                {voucherExpiry.dateStr ? ` (HSD: ${voucherExpiry.dateStr})` : ""}
+                              </p>
+                            ) : (
+                              <p className="text-xs text-muted-foreground mt-0.5">Số lượng: {item.quantity}</p>
+                            )}
                           </div>
                           <div className="shrink-0 ml-auto pl-1">
                             {(item.type === "AVATAR" || item.type === "COVER_PHOTO") &&
@@ -603,6 +701,27 @@ export function StoreView({
                                   Trang bị
                                 </Button>
                               ))}
+
+                            {isVoucher && (
+                              <Button
+                                size="sm"
+                                className={`h-8 rounded-full px-3.5 text-xs font-semibold text-white ${
+                                  item.type === "PAYMENT_VOUCHER"
+                                    ? "bg-violet-600 hover:bg-violet-700"
+                                    : "bg-emerald-600 hover:bg-emerald-700"
+                                }`}
+                                onClick={() => {
+                                  if (item.type === "PAYMENT_VOUCHER") {
+                                    window.dispatchEvent(new CustomEvent("navigate-tab", { detail: { tab: "subscription" } }));
+                                  } else {
+                                    setActiveMainTab("store");
+                                    setActiveCategory("all");
+                                  }
+                                }}
+                              >
+                                Dùng ngay
+                              </Button>
+                            )}
 
                             {isToggleBooster && (
                               <Button
@@ -679,6 +798,7 @@ export function StoreView({
         open={confirmItem !== null}
         onOpenChange={() => {
           setConfirmItem(null);
+          setSelectedVoucherId("");
           setErrorMsg(null);
         }}
       >
@@ -691,6 +811,18 @@ export function StoreView({
             const currentBal = isDiamond ? diamondBalance : balance;
             const meta = getTypeMeta(confirmItem.type);
             const Icon = meta.icon;
+            const isVoucherEligible =
+              confirmItem.type !== "MYSTERY_BOX" &&
+              !VOUCHER_TYPES.has(confirmItem.type) &&
+              confirmItem.price > 0;
+            const activeSelectedVoucher = isVoucherEligible
+              ? availableShopVouchers.find((v) => v.voucher_id === selectedVoucherId) || null
+              : null;
+            const pricing = activeSelectedVoucher
+              ? computeStoreVoucherPrice(confirmItem.price, Number(activeSelectedVoucher.discount_percent || 0))
+              : { finalPrice: confirmItem.price, discountAmount: 0 };
+            const effectivePrice = pricing.finalPrice;
+            const canAffordEffective = currentBal >= effectivePrice;
 
             return (
               <div className="space-y-4">
@@ -724,8 +856,41 @@ export function StoreView({
                     </span>
                     <p className="font-bold text-lg leading-snug">{confirmItem.name}</p>
                     <p className="text-xs text-muted-foreground max-w-xs mx-auto">{confirmItem.description}</p>
+                    {VOUCHER_TYPES.has(confirmItem.type) && (
+                      <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400 pt-0.5">
+                        <Clock className="w-3 h-3" /> HSD: {confirmItem.duration_days || 14} ngày sau khi mua
+                      </p>
+                    )}
                   </div>
                 </div>
+
+                {isVoucherEligible && availableShopVouchers.length > 0 && (
+                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="inline-flex items-center gap-1.5 font-bold text-emerald-700 dark:text-emerald-300">
+                        <Ticket className="h-3.5 w-3.5" />
+                        Áp dụng Voucher Cửa Hàng ({availableShopVouchers.length})
+                      </span>
+                      {pricing.discountAmount > 0 && (
+                        <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                          Tiết kiệm -{pricing.discountAmount.toLocaleString("vi-VN")}
+                        </span>
+                      )}
+                    </div>
+                    <select
+                      value={selectedVoucherId}
+                      onChange={(e) => setSelectedVoucherId(e.target.value)}
+                      className="w-full rounded-lg border bg-background px-2.5 py-1.5 text-xs font-medium outline-none"
+                    >
+                      <option value="">Không dùng Voucher (giá gốc)</option>
+                      {availableShopVouchers.map((v) => (
+                        <option key={v.voucher_id} value={v.voucher_id}>
+                          {v.name} (-{v.discount_percent}% | {formatVoucherExpiry(v.expires_at).countdown})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 <Separator />
 
@@ -742,15 +907,22 @@ export function StoreView({
                     </div>
                   </div>
                   <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Giá vật phẩm</span>
+                    <span className="text-muted-foreground">
+                      {pricing.discountAmount > 0 ? "Giá sau Voucher" : "Giá vật phẩm"}
+                    </span>
                     <div className="flex items-center gap-1.5">
+                      {pricing.discountAmount > 0 && (
+                        <span className="text-xs line-through text-muted-foreground tabular-nums">
+                          {confirmItem.price.toLocaleString("vi-VN")}
+                        </span>
+                      )}
                       {isDiamond ? (
                         <Gem className="h-4 w-4 text-fuchsia-500" />
                       ) : (
                         <CircleDollarSign className="h-4 w-4 text-emerald-600" />
                       )}
                       <span className="font-medium text-destructive tabular-nums">
-                        -{confirmItem.price.toLocaleString("vi-VN")}
+                        -{effectivePrice.toLocaleString("vi-VN")}
                       </span>
                     </div>
                   </div>
@@ -762,7 +934,9 @@ export function StoreView({
                       ) : (
                         <CircleDollarSign className="h-4 w-4 text-emerald-600" />
                       )}
-                      <span className="tabular-nums">{(currentBal - confirmItem.price).toLocaleString("vi-VN")}</span>
+                      <span className={`tabular-nums ${!canAffordEffective ? "text-destructive" : ""}`}>
+                        {(currentBal - effectivePrice).toLocaleString("vi-VN")}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -770,21 +944,44 @@ export function StoreView({
             );
           })()}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmItem(null)} disabled={buying}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setConfirmItem(null);
+                setSelectedVoucherId("");
+              }}
+              disabled={buying}
+            >
               Cancel
             </Button>
-            <Button
-              onClick={() => confirmItem && handleBuy(confirmItem)}
-              disabled={buying}
-              className={
-                confirmItem && String(confirmItem.price_type || "COIN").toUpperCase() === "DIAMOND"
-                  ? "bg-fuchsia-600 hover:bg-fuchsia-700 text-white"
-                  : "bg-emerald-600 hover:bg-emerald-700 text-white"
-              }
-            >
-              {buying ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-              {confirmItem?.type === "MYSTERY_BOX" ? "Mở Rương Ngay" : "Confirm Purchase"}
-            </Button>
+            {(() => {
+              if (!confirmItem) return null;
+              const isDiamond = String(confirmItem.price_type || "COIN").toUpperCase() === "DIAMOND";
+              const currentBal = isDiamond ? diamondBalance : balance;
+              const activeV = availableShopVouchers.find((v) => v.voucher_id === selectedVoucherId);
+              const effectivePrice = activeV
+                ? computeStoreVoucherPrice(confirmItem.price, Number(activeV.discount_percent || 0)).finalPrice
+                : confirmItem.price;
+              const canConfirm = currentBal >= effectivePrice;
+              return (
+                <Button
+                  onClick={() => confirmItem && handleBuy(confirmItem)}
+                  disabled={buying || !canConfirm}
+                  className={
+                    isDiamond
+                      ? "bg-fuchsia-600 hover:bg-fuchsia-700 text-white"
+                      : "bg-emerald-600 hover:bg-emerald-700 text-white"
+                  }
+                >
+                  {buying ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+                  {!canConfirm
+                    ? "Không đủ số dư"
+                    : confirmItem.type === "MYSTERY_BOX"
+                      ? "Mở Rương Ngay"
+                      : "Confirm Purchase"}
+                </Button>
+              );
+            })()}
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -802,6 +999,7 @@ export function StoreView({
             const meta = getTypeMeta(mysteryReward.type);
             const Icon = meta.icon;
             const isRare = mysteryReward.rarity === "RARE";
+            const isVoucherReward = VOUCHER_TYPES.has(mysteryReward.type);
             return (
               <motion.div
                 initial={{ opacity: 0, scale: 0.85 }}
@@ -835,11 +1033,19 @@ export function StoreView({
                         : meta.badgeClass
                     }`}
                   >
-                    {isRare ? "Vật phẩm Hiếm" : "Booster"}
+                    {isVoucherReward
+                      ? (isRare ? "Voucher Hiếm" : "Voucher")
+                      : (isRare ? "Vật phẩm Hiếm" : "Booster")}
                   </span>
                   <h3 className="text-lg font-bold">{mysteryReward.name}</h3>
                   {mysteryReward.description && (
                     <p className="text-xs text-muted-foreground">{mysteryReward.description}</p>
+                  )}
+                  {isVoucherReward && mysteryReward.expiresAt && (
+                    <p className="inline-flex items-center gap-1 text-xs font-semibold text-amber-600 dark:text-amber-400">
+                      <Clock className="w-3.5 h-3.5" />
+                      HSD đến {new Date(mysteryReward.expiresAt).toLocaleDateString("vi-VN")}
+                    </p>
                   )}
                 </div>
 
@@ -856,7 +1062,7 @@ export function StoreView({
                     onClick={() => {
                       setMysteryReward(null);
                       setActiveMainTab("inventory");
-                      setActiveInventoryCategory("boosters");
+                      setActiveInventoryCategory(isVoucherReward ? "vouchers" : "boosters");
                     }}
                     className="bg-emerald-600 hover:bg-emerald-700 text-white"
                   >

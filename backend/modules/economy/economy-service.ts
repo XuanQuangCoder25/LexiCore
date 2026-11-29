@@ -16,7 +16,7 @@ export const getInventory = async (userId: string) => {
     return await getUserInventory(userId);
 };
 
-export const buyItem = async (userId: string, itemId: string) => {
+export const buyItem = async (userId: string, itemId: string, voucherId?: string) => {
     const item = await findItemById(itemId);
 
     if (!item) {
@@ -27,11 +27,15 @@ export const buyItem = async (userId: string, itemId: string) => {
     }
 
     try {
-        const result = await purchaseItem(userId, item);
+        const result = await purchaseItem(userId, item, voucherId);
         return {
             message: result.mysteryReward
                 ? `Mở Rương Bí Ẩn thành công! Bạn nhận được "${result.mysteryReward.name}".`
                 : `Mua thành công vật phẩm "${item.name}"!`,
+            chargedPrice: result.chargedPrice,
+            originalPrice: result.originalPrice,
+            ...(result.voucherApplied ? { voucherApplied: result.voucherApplied } : {}),
+            ...(result.grantedVoucher ? { grantedVoucher: result.grantedVoucher } : {}),
             ...(result.mysteryReward ? { mysteryReward: result.mysteryReward } : {}),
         };
     } catch (error: any) {
@@ -50,6 +54,24 @@ export const buyItem = async (userId: string, itemId: string) => {
         }
         if (error.message === 'MYSTERY_BOX_EMPTY_POOL') {
             throw new AppError('Hiện chưa có vật phẩm Booster nào hoạt động trong kho phần thưởng.', 400);
+        }
+        if (error.message === 'VOUCHER_NOT_APPLICABLE') {
+            throw new AppError('Voucher Cửa hàng không áp dụng khi mua Voucher khác hoặc Rương Bí Ẩn.', 400);
+        }
+        if (error.message === 'VOUCHER_NOT_FOUND') {
+            throw new AppError('Voucher không tồn tại hoặc không thuộc sở hữu của bạn.', 404);
+        }
+        if (error.message === 'VOUCHER_INVALID_TYPE') {
+            throw new AppError('Voucher này chỉ dùng cho thanh toán gói hội viên/nạp VNĐ, không dùng trong Store.', 400);
+        }
+        if (error.message === 'VOUCHER_USED') {
+            throw new AppError('Voucher này đã được sử dụng rồi.', 400);
+        }
+        if (error.message === 'VOUCHER_EXPIRED') {
+            throw new AppError('Voucher này đã hết hạn sử dụng.', 400);
+        }
+        if (error.message === 'VOUCHER_SCHEMA_MISSING') {
+            throw new AppError('Cơ sở dữ liệu chưa cập nhật bảng Voucher. Vui lòng chạy migration_vouchers.sql.', 400);
         }
         throw error;
     }

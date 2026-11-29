@@ -48,6 +48,11 @@ export function RewardClaimModal({
     itemName?: string | null;
     usedFallback: boolean;
     fallbackCoin: number;
+    voucherInfo?: {
+      discountPercent: number;
+      durationDays: number;
+      expiresAt: string;
+    } | null;
   } | null>(null);
 
   // Fetch thông tin chi tiết sự kiện khi mở modal (dùng httpClient để đính Bearer token & kiểm tra đã claim)
@@ -94,10 +99,13 @@ export function RewardClaimModal({
       if (!json.success) throw new Error(json.message);
 
       // Cập nhật số dư ví trên toàn bộ ứng dụng
-      if (json.data?.newCoinBalance !== undefined) {
+      if (json.data?.newCoinBalance !== undefined || json.data?.newDiamondBalance !== undefined) {
         window.dispatchEvent(
           new CustomEvent("wallet-balance-change", {
-            detail: { coinBalance: json.data.newCoinBalance },
+            detail: {
+              ...(json.data?.newCoinBalance !== undefined ? { coinBalance: json.data.newCoinBalance } : {}),
+              ...(json.data?.newDiamondBalance !== undefined ? { diamondBalance: json.data.newDiamondBalance } : {}),
+            },
           })
         );
       }
@@ -108,6 +116,7 @@ export function RewardClaimModal({
         itemName: json.data?.itemName ?? reward.item_name,
         usedFallback: Boolean(json.data?.usedFallback),
         fallbackCoin: json.data?.fallbackCoin ?? 50,
+        voucherInfo: json.data?.voucherInfo ?? null,
       });
 
       toast.success(json.message || "Nhận quà sự kiện thành công!");
@@ -177,7 +186,14 @@ export function RewardClaimModal({
                   <span className="flex items-center gap-1.5 text-sky-600">
                     <Sparkles className="h-4 w-4" /> Vật phẩm
                   </span>
-                  <span className="font-bold">{claimedResult.itemName}</span>
+                  <span className="font-bold text-right">
+                    {claimedResult.itemName}
+                    {claimedResult.voucherInfo && (
+                      <span className="block text-[11px] font-normal text-muted-foreground">
+                        HSD đến {new Date(claimedResult.voucherInfo.expiresAt).toLocaleDateString("vi-VN")}
+                      </span>
+                    )}
+                  </span>
                 </div>
               )}
 

@@ -125,6 +125,8 @@ CREATE TABLE items (
         'RANK_BOOST',
         'RANK_SHIELD',
         'MYSTERY_BOX',
+        'SHOP_VOUCHER',
+        'PAYMENT_VOUCHER',
         'AVATAR',
         'COVER_PHOTO'
     ) NOT NULL,
@@ -134,7 +136,9 @@ CREATE TABLE items (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     price_type ENUM('COIN', 'DIAMOND') DEFAULT 'COIN',
     image_url VARCHAR(500),
-    required_level INT DEFAULT 1
+    required_level INT DEFAULT 1,
+    discount_percent TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Phần trăm giảm giá (dành cho Voucher)',
+    duration_days INT UNSIGNED NOT NULL DEFAULT 14 COMMENT 'Số ngày hiệu lực sau khi nhận/mua Voucher'
 );
 
 -- 4. Bảng Túi đồ của User (Inventory)
@@ -145,6 +149,38 @@ CREATE TABLE user_items (
     quantity INT DEFAULT 1,
     is_active BOOLEAN DEFAULT FALSE,
     UNIQUE KEY uq_user_item (user_id, item_id),
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+    FOREIGN KEY (item_id) REFERENCES items (id) ON DELETE CASCADE
+);
+
+-- 4b. Bảng theo dõi từng Voucher cụ thể và hạn sử dụng của User
+CREATE TABLE IF NOT EXISTS user_vouchers (
+    id VARCHAR(36) PRIMARY KEY,
+    user_id VARCHAR(36) NOT NULL,
+    item_id VARCHAR(36) NOT NULL,
+    voucher_type ENUM(
+        'SHOP_VOUCHER',
+        'PAYMENT_VOUCHER'
+    ) NOT NULL,
+    discount_percent TINYINT UNSIGNED NOT NULL,
+    source ENUM(
+        'STORE',
+        'MYSTERY_BOX',
+        'EVENT_CAMPAIGN',
+        'RANK_REWARD',
+        'ADMIN_GIFT'
+    ) NOT NULL DEFAULT 'STORE',
+    status ENUM('ACTIVE', 'USED', 'EXPIRED') NOT NULL DEFAULT 'ACTIVE',
+    expires_at DATETIME NOT NULL,
+    used_at DATETIME NULL,
+    used_reference_id VARCHAR(64) NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_user_vouchers_lookup (
+        user_id,
+        voucher_type,
+        status,
+        expires_at
+    ),
     FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
     FOREIGN KEY (item_id) REFERENCES items (id) ON DELETE CASCADE
 );
@@ -168,216 +204,6 @@ CREATE TABLE achievement_definitions (
     reward_exp INT DEFAULT 0,
     is_deleted BOOLEAN DEFAULT FALSE
 );
-
-INSERT IGNORE INTO
-    achievement_definitions (
-        id,
-        title,
-        description,
-        icon,
-        category,
-        target_value,
-        metric_key,
-        reward_coin,
-        reward_diamond,
-        reward_exp,
-        is_deleted
-    )
-VALUES (
-        'ach_learn_vocab_50',
-        'Khởi Đầu Từ Vựng',
-        'Ôn tập 50 lượt thẻ từ vựng qua hệ thống SRS',
-        'BookOpen',
-        'LEARNING',
-        50,
-        'vocab_studied',
-        150,
-        10,
-        120,
-        FALSE
-    ),
-    (
-        'ach_learn_vocab_300',
-        'Bậc Thầy Ngôn Từ',
-        'Ôn tập 300 lượt thẻ từ vựng qua hệ thống SRS',
-        'BookOpen',
-        'LEARNING',
-        300,
-        'vocab_studied',
-        500,
-        20,
-        400,
-        FALSE
-    ),
-    (
-        'ach_learn_shadow_20',
-        'Giọng Nói Tự Tin',
-        'Hoàn thành luyện phát âm 20 câu Shadowing',
-        'Mic',
-        'LEARNING',
-        20,
-        'shadowing_sentences',
-        200,
-        10,
-        150,
-        FALSE
-    ),
-    (
-        'ach_learn_shadow_100',
-        'Nghệ Sĩ Lồng Tiếng',
-        'Hoàn thành luyện phát âm 100 câu Shadowing',
-        'Mic',
-        'LEARNING',
-        100,
-        'shadowing_sentences',
-        600,
-        25,
-        500,
-        FALSE
-    ),
-    (
-        'ach_learn_lesson_10',
-        'Học Viên Gương Mẫu',
-        'Hoàn thành 10 bài học trong các khóa học',
-        'PenTool',
-        'LEARNING',
-        10,
-        'lessons_completed',
-        300,
-        15,
-        300,
-        FALSE
-    ),
-    (
-        'ach_streak_3',
-        'Bước Chân Đầu Tiên',
-        'Duy trì chuỗi học tập 3 ngày liên tiếp',
-        'Flame',
-        'STREAK',
-        3,
-        'current_streak',
-        100,
-        10,
-        100,
-        FALSE
-    ),
-    (
-        'ach_streak_7',
-        'Một Tuần Bền Bỉ',
-        'Duy trì chuỗi học tập 7 ngày liên tiếp',
-        'Flame',
-        'STREAK',
-        7,
-        'current_streak',
-        300,
-        15,
-        250,
-        FALSE
-    ),
-    (
-        'ach_streak_30',
-        'Ngọn Lửa Bất Diệt',
-        'Duy trì chuỗi học tập 30 ngày liên tiếp',
-        'Flame',
-        'STREAK',
-        30,
-        'current_streak',
-        1000,
-        35,
-        800,
-        FALSE
-    ),
-    (
-        'ach_active_days_14',
-        'Thói Quen Vàng',
-        'Tích lũy 14 ngày hoạt động học tập trên hệ thống',
-        'CalendarDays',
-        'STREAK',
-        14,
-        'total_active_days',
-        400,
-        15,
-        350,
-        FALSE
-    ),
-    (
-        'ach_pvp_play_5',
-        'Tân Binh Đấu Trường',
-        'Tham gia hoàn thành 5 trận đấu PvP',
-        'Swords',
-        'PVP',
-        5,
-        'pvp_match_played',
-        150,
-        10,
-        150,
-        FALSE
-    ),
-    (
-        'ach_pvp_win_5',
-        'Chiến Binh Quả Cảm',
-        'Giành chiến thắng 5 trận đấu PvP',
-        'Medal',
-        'PVP',
-        5,
-        'pvp_win',
-        300,
-        15,
-        250,
-        FALSE
-    ),
-    (
-        'ach_pvp_win_25',
-        'Đấu Sĩ Bất Bại',
-        'Giành chiến thắng 25 trận đấu PvP',
-        'Trophy',
-        'PVP',
-        25,
-        'pvp_win',
-        800,
-        25,
-        600,
-        FALSE
-    ),
-    (
-        'ach_pvp_win_50',
-        'Huyền Thoại Arena',
-        'Giành chiến thắng 50 trận đấu PvP',
-        'Crown',
-        'PVP',
-        50,
-        'pvp_win',
-        1500,
-        50,
-        1200,
-        FALSE
-    ),
-    (
-        'ach_collection_master',
-        'Nhà Sưu Tầm Đại Tài',
-        'Hoàn thiện trọn vẹn 3 bộ sưu tập khác nhau',
-        'BookImage',
-        'COLLECTION',
-        3,
-        'collection_completed',
-        1000,
-        30,
-        800,
-        FALSE
-    ),
-    (
-        'ach_shopaholic_2000',
-        'Tín Đồ Mua Sắm',
-        'Chi tiêu tích lũy 2.000 LexiCoin trong cửa hàng',
-        'Gem',
-        'COLLECTION',
-        2000,
-        'total_coin_spent',
-        350,
-        12,
-        250,
-        FALSE
-    );
 
 -- 6. Bảng tiến trình thành tựu của user
 CREATE TABLE user_achievements (

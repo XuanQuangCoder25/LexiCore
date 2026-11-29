@@ -20,6 +20,7 @@ import {
   AlertCircle,
   ShieldCheck,
   CreditCard,
+  Ticket,
 } from "lucide-react";
 import {
   CreditPackage,
@@ -44,10 +45,33 @@ interface SepayInitResult {
   orderId: string;
   orderCode: string;
   amountVnd: number;
+  originalAmountVnd?: number;
   bankCode: string;
   accountNumber: string;
   accountName: string;
   qrUrl: string;
+  voucherApplied?: {
+    id: string;
+    itemName: string;
+    discountPercent: number;
+    discountVnd: number;
+  };
+}
+
+interface CheckoutVoucher {
+  id: string;
+  item_id: string;
+  name: string;
+  discount_percent: number;
+  expires_at: string;
+}
+
+function computeDiscountedCheckoutVnd(baseVnd: number, discountPercent: number) {
+  const base = Math.max(0, Math.round(baseVnd));
+  if (base <= 0 || discountPercent <= 0) return { finalPrice: base, discountVnd: 0 };
+  const rawDiscount = Math.floor((base * discountPercent) / 100);
+  const finalPrice = Math.min(base, Math.max(1000, Math.round((base - rawDiscount) / 100) * 100));
+  return { finalPrice, discountVnd: Math.max(0, base - finalPrice) };
 }
 
 export function QRModal({
@@ -68,6 +92,9 @@ export function QRModal({
   const [initResult, setInitResult] = useState<SepayInitResult | null>(null);
   const [copied, setCopied] = useState(false);
   const [countdown, setCountdown] = useState(10);
+  const [checkoutVouchers, setCheckoutVouchers] = useState<CheckoutVoucher[]>([]);
+  const [selectedVoucherId, setSelectedVoucherId] = useState<string>("");
+  const [vouchersReady, setVouchersReady] = useState<boolean>(false);
 
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const autoCloseTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -167,7 +194,56 @@ export function QRModal({
     [stopPolling, clearAutoCloseTimeout, startCountdown]
   );
 
-  // Khởi tạo thanh toán SePay khi mở modal — chỉ chạy lại khi open/pkg thực sự thay đổi
+  // Bước 1: Tải danh sách Voucher Thanh toán khả dụng khi mở QRModal
+  useEffect(() => {
+    if (!open || !pkg) {
+      setCheckoutVouchers([]);
+      setSelectedVoucherId("");
+      setVouchersReady(false);
+      return;
+    }
+
+    const isTopupOrTrial =
+      pkg.id === "pkg_wallet_topup" ||
+      pkg.slug === "wallet-topup" ||
+      pkg.name === "Nạp tiền Ví LexiCore" ||
+      Boolean(pkg.is_trial);
+
+    if (isTopupOrTrial) {
+      setCheckoutVouchers([]);
+      setSelectedVoucherId("");
+      setVouchersReady(true);
+      return;
+    }
+
+    let cancelled = false;
+    setVouchersReady(false);
+    fetch("/api/payment/my-vouchers", { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (cancelled) return;
+        const list = Array.isArray(json?.data) ? (json.data as CheckoutVoucher[]) : [];
+        setCheckoutVouchers(list);
+        // Tự động chọn Voucher % cao nhất (đã được sort từ backend)
+        setSelectedVoucherId(list[0]?.id || "");
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCheckoutVouchers([]);
+          setSelectedVoucherId("");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setVouchersReady(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, pkg?.id, vouchersReady, selectedVoucherId]);
+
+  // Bước 2: Khởi tạo thanh toán SePay khi đã sẵn sàng Voucher (tự động tạo lại QR nếu user đổi Voucher)
   useEffect(() => {
     if (!open || !pkg) {
       stopPolling();
@@ -177,6 +253,7 @@ export function QRModal({
       setView("QR");
       return;
     }
+    if (!vouchersReady) return;
 
     setView("QR");
     setLoading(true);
@@ -192,7 +269,10 @@ export function QRModal({
     const endpoint = isWalletTopup ? "/api/payment/wallet/topup" : "/api/payment/sepay/init";
     const requestBody = isWalletTopup
       ? { amountVnd: pkg.price_vnd }
-      : { packageId: pkg.id };
+      : {
+          packageId: pkg.id,
+          ...(selectedVoucherId ? { voucherId: selectedVoucherId } : {}),
+        };
 
     let cancelled = false;
 
@@ -244,7 +324,7 @@ export function QRModal({
       clearAutoCloseTimeout();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, pkg?.id]);
+  }, [open, pkg?.id, vouchersReady, selectedVoucherId]);
 
   const handleCopy = (text: string) => {
     navigator.clipboard.writeText(text).then(() => {
@@ -262,7 +342,10 @@ export function QRModal({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ packageId: pkg.id }),
+        body: JSON.stringify({
+          packageId: pkg.id,
+          ...(selectedVoucherId ? { voucherId: selectedVoucherId } : {}),
+        }),
       });
       const json = await res.json();
       if (!json.success) throw new Error(json.message);
@@ -324,7 +407,14 @@ export function QRModal({
     pkg.name === "Nạp tiền Ví LexiCore";
 
   const isUpgrade = upgradeInfo?.type === "UPGRADE";
-  const displayPrice = isUpgrade && upgradeInfo?.finalPrice ? upgradeInfo.finalPrice : getFinalPrice(pkg);
+  const baseDisplayPrice = isUpgrade && upgradeInfo?.finalPrice ? upgradeInfo.finalPrice : getFinalPrice(pkg);
+  const activeCheckoutVoucher = !isWalletTopup
+    ? checkoutVouchers.find((v) => v.id === selectedVoucherId) || null
+    : null;
+  const voucherPricing = activeCheckoutVoucher
+    ? computeDiscountedCheckoutVnd(baseDisplayPrice, activeCheckoutVoucher.discount_percent)
+    : { finalPrice: baseDisplayPrice, discountVnd: 0 };
+  const displayPrice = voucherPricing.finalPrice;
   const remainingWallet = walletBalance - displayPrice;
   const canAffordWallet = remainingWallet >= 0;
 
@@ -383,6 +473,36 @@ export function QRModal({
 
         {/* ===== BODY ===== */}
         <div className="p-6">
+          {/* Thanh chọn Voucher Thanh Toán (nếu học viên có Voucher còn hạn) */}
+          {!isWalletTopup && !pkg.is_trial && checkoutVouchers.length > 0 && view !== "SUCCESS" && (
+            <div className="mb-4 rounded-xl border border-violet-500/30 bg-violet-500/5 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="inline-flex items-center gap-1.5 font-bold text-violet-700 dark:text-violet-300">
+                  <Ticket className="h-3.5 w-3.5 shrink-0" />
+                  Áp dụng Voucher Thanh Toán ({checkoutVouchers.length} khả dụng)
+                </span>
+                {voucherPricing.discountVnd > 0 && (
+                  <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                    Tiết kiệm -{formatVND(voucherPricing.discountVnd)}
+                  </span>
+                )}
+              </div>
+              <select
+                value={selectedVoucherId}
+                onChange={(e) => setSelectedVoucherId(e.target.value)}
+                disabled={loading || walletLoading || mockLoading}
+                className="w-full rounded-lg border bg-background px-2.5 py-1.5 text-xs font-medium outline-none focus:ring-2 focus:ring-violet-500/30"
+              >
+                <option value="">Không sử dụng Voucher ({formatVND(baseDisplayPrice)})</option>
+                {checkoutVouchers.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name} (-{v.discount_percent}% | HSD {new Date(v.expires_at).toLocaleDateString("vi-VN")})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           {/* Loading state khi dang tao ma QR */}
           {loading && (
             <div className="flex flex-col items-center justify-center py-16 gap-3 text-muted-foreground">
@@ -457,9 +577,16 @@ export function QRModal({
                     </div>
                     <div className="flex items-center justify-between pt-1 border-t border-border/60">
                       <span className="text-muted-foreground">{isUpgrade ? "Số tiền chênh lệch:" : "Số tiền:"}</span>
-                      <span className="font-bold text-primary text-sm">
-                        {formatVND(initResult.amountVnd)}
-                      </span>
+                      <div className="text-right">
+                        {voucherPricing.discountVnd > 0 && (
+                          <span className="text-[11px] line-through text-muted-foreground mr-2">
+                            {formatVND(baseDisplayPrice)}
+                          </span>
+                        )}
+                        <span className="font-bold text-primary text-sm">
+                          {formatVND(initResult.amountVnd)}
+                        </span>
+                      </div>
                     </div>
                     <div className="flex items-center justify-between pt-1 border-t border-border/60">
                       <span className="text-muted-foreground">Nội dung CK:</span>
@@ -580,6 +707,12 @@ export function QRModal({
                   <span className="text-muted-foreground">Số dư ví hiện tại:</span>
                   <span className="font-semibold">{formatVND(walletBalance)}</span>
                 </div>
+                {voucherPricing.discountVnd > 0 && activeCheckoutVoucher && (
+                  <div className="flex justify-between text-violet-600 dark:text-violet-400 text-xs font-medium">
+                    <span>Voucher ({activeCheckoutVoucher.name} -{activeCheckoutVoucher.discount_percent}%):</span>
+                    <span>- {formatVND(voucherPricing.discountVnd)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-rose-500">
                   <span>Số tiền thanh toán:</span>
                   <span className="font-bold">-{formatVND(displayPrice)}</span>

@@ -18,6 +18,12 @@ import {
     recordUserRewardClaim,
 } from './campaign.repository';
 import { activateSubscription, getUserSubscription, TIER_RANKS } from './payment.repository';
+import {
+    VOUCHER_TYPES,
+    VoucherType,
+    hasVoucherSchema,
+    grantUserVoucher,
+} from '../economy/voucher-service';
 
 export { getActiveRewardCampaigns };
 
@@ -263,11 +269,16 @@ export async function claimRewardCampaign(userId: string, campaignId: string) {
         let usedFallback = false;
         let fallbackCoin = 0;
         let itemName = campaign.item_name || null;
+        let grantedVoucher: { discountPercent: number; durationDays: number; expiresAt: string } | null = null;
+        const voucherReady = await hasVoucherSchema();
 
         // 3. Xử lý item nếu sự kiện có tặng kèm
         if (campaign.item_id) {
+            const itemCols = voucherReady
+                ? `id, name, type, discount_percent, duration_days`
+                : `id, name, type, 0 AS discount_percent, 14 AS duration_days`;
             const [itemRows] = await conn.execute(
-                `SELECT id, name, type FROM items WHERE id = ?`,
+                `SELECT ${itemCols} FROM items WHERE id = ?`,
                 [campaign.item_id]
             );
 
@@ -275,34 +286,50 @@ export async function claimRewardCampaign(userId: string, campaignId: string) {
                 const item = itemRows[0];
                 itemName = item.name;
 
-                // Kiểm tra xem user đã sở hữu item này trong kho chưa
-                const [userItemRows] = await conn.execute(
-                    `SELECT id, quantity FROM user_items WHERE user_id = ? AND item_id = ?`,
-                    [userId, campaign.item_id]
-                );
+                if (VOUCHER_TYPES.has(item.type) && voucherReady) {
+                    const granted = await grantUserVoucher(conn, {
+                        userId,
+                        itemId: item.id,
+                        voucherType: item.type as VoucherType,
+                        discountPercent: item.discount_percent,
+                        durationDays: item.duration_days,
+                        source: 'EVENT_CAMPAIGN',
+                    });
+                    grantedVoucher = {
+                        discountPercent: granted.discountPercent,
+                        durationDays: granted.durationDays,
+                        expiresAt: granted.expiresAt,
+                    };
+                } else {
+                    // Kiểm tra xem user đã sở hữu item này trong kho chưa
+                    const [userItemRows] = await conn.execute(
+                        `SELECT id, quantity FROM user_items WHERE user_id = ? AND item_id = ?`,
+                        [userId, campaign.item_id]
+                    );
 
-                if (userItemRows && userItemRows.length > 0) {
-                    // Đã sở hữu
-                    if (item.type === 'AVATAR' || item.type === 'COVER_PHOTO') {
-                        // Đền bù Coin nếu đã có Avatar hoặc Ảnh bìa
-                        usedFallback = true;
-                        fallbackCoin = campaign.fallback_coin || 50;
-                        bonusCoin += fallbackCoin;
-                    } else if (item.type === 'STREAK_FREEZE' || item.type === 'STREAK_RESTORE') {
-                        // Cộng thêm số lượng cho vật phẩm tiêu hao
+                    if (userItemRows && userItemRows.length > 0) {
+                        // Đã sở hữu
+                        if (item.type === 'AVATAR' || item.type === 'COVER_PHOTO') {
+                            // Đền bù Coin nếu đã có Avatar hoặc Ảnh bìa
+                            usedFallback = true;
+                            fallbackCoin = campaign.fallback_coin || 50;
+                            bonusCoin += fallbackCoin;
+                        } else {
+                            // Cộng thêm số lượng cho toàn bộ vật phẩm tiêu hao / Booster
+                            await conn.execute(
+                                `UPDATE user_items SET quantity = quantity + 1 WHERE user_id = ? AND item_id = ?`,
+                                [userId, campaign.item_id]
+                            );
+                        }
+                    } else {
+                        // Chưa sở hữu -> thêm mới vào kho đồ
+                        const userItemId = uuidv4();
                         await conn.execute(
-                            `UPDATE user_items SET quantity = quantity + 1 WHERE user_id = ? AND item_id = ?`,
-                            [userId, campaign.item_id]
+                            `INSERT INTO user_items (id, user_id, item_id, quantity, is_active)
+                             VALUES (?, ?, ?, 1, FALSE)`,
+                            [userItemId, userId, campaign.item_id]
                         );
                     }
-                } else {
-                    // Chưa sở hữu -> thêm mới vào kho đồ
-                    const userItemId = uuidv4();
-                    await conn.execute(
-                        `INSERT INTO user_items (id, user_id, item_id, quantity, is_active)
-                         VALUES (?, ?, ?, 1, FALSE)`,
-                        [userItemId, userId, campaign.item_id]
-                    );
                 }
             }
         }
@@ -334,6 +361,10 @@ export async function claimRewardCampaign(userId: string, campaignId: string) {
         if (itemName) {
             if (usedFallback) {
                 details.push(`Vật phẩm "${itemName}" (đã sở hữu, quy đổi thành +${fallbackCoin} Coin)`);
+            } else if (grantedVoucher) {
+                details.push(
+                    `Voucher "${itemName}" (HSD đến ${new Date(grantedVoucher.expiresAt).toLocaleDateString('vi-VN')})`
+                );
             } else {
                 details.push(`Vật phẩm "${itemName}"`);
             }
@@ -362,6 +393,7 @@ export async function claimRewardCampaign(userId: string, campaignId: string) {
                 itemName,
                 usedFallback,
                 fallbackCoin,
+                ...(grantedVoucher ? { voucherInfo: grantedVoucher } : {}),
                 newCoinBalance: Number(newCoinBalance),
                 newDiamondBalance: Number(newDiamondBalance),
             },

@@ -20,6 +20,7 @@ import {
     getActiveRewardCampaigns,
     getInvoiceData,
     getActivePaymentAnnouncements,
+    getMyCheckoutVouchers,
 } from './payment.service';
 import { getPackageById } from './payment.repository';
 import { getUserClaimedRewardCampaignIds } from './campaign.repository';
@@ -80,16 +81,25 @@ export const myTransactions = async (req: Request, res: Response, next: NextFunc
 
 // --- Wallet Pay --------------------------------------------------------------
 
+// GET /api/payment/my-vouchers
+export const myCheckoutVouchers = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const userId = (req as any).user.id as string;
+        const data = await getMyCheckoutVouchers(userId);
+        res.json({ success: true, data });
+    } catch (err) { next(err); }
+};
+
 // POST /api/payment/wallet/pay
 export const walletPay = async (req: Request, res: Response, next: NextFunction) => {
     try {
         const userId    = (req as any).user.id as string;
-        const { packageId } = req.body as { packageId: string };
+        const { packageId, voucherId } = req.body as { packageId: string; voucherId?: string };
         if (!packageId) {
             res.status(400).json({ success: false, message: 'Mã gói (packageId) là bắt buộc' });
             return;
         }
-        const data = await payWithWallet(userId, packageId);
+        const data = await payWithWallet(userId, packageId, voucherId);
         res.json({ success: true, data });
     } catch (err) { next(err); }
 };
@@ -166,12 +176,12 @@ export const confirmMock = async (req: Request, res: Response, next: NextFunctio
 export const initSepay = async (req: Request, res: Response, next: NextFunction) => {
     try {
         const userId = (req as any).user.id as string;
-        const { packageId } = req.body as { packageId: string };
+        const { packageId, voucherId } = req.body as { packageId: string; voucherId?: string };
         if (!packageId) {
             res.status(400).json({ success: false, message: 'Mã gói (packageId) là bắt buộc' });
             return;
         }
-        const result = await initSepayPayment(userId, packageId);
+        const result = await initSepayPayment(userId, packageId, voucherId);
         res.json({ success: true, data: result });
     } catch (err) { next(err); }
 };

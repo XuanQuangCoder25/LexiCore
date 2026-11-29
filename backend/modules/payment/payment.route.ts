@@ -22,6 +22,7 @@ import {
     listActiveRewardCampaigns,
     claimReward,
     listPaymentAnnouncements,
+    myCheckoutVouchers,
 } from './payment.controller';
 
 const router = Router();
@@ -45,6 +46,7 @@ router.use(requireAuth);
 // Trạng thái hội viên & cài đặt
 router.get('/my-subscription', mySubscription);
 router.patch('/my-subscription', patchSubscription);
+router.get('/my-vouchers', myCheckoutVouchers);
 
 // Lịch sử giao dịch (format cho TransactionTable)
 router.get('/my-transactions', myTransactions);

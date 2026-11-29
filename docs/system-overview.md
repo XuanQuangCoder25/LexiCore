@@ -290,15 +290,23 @@ Chính sách mua/nâng cấp, bảng giá, Prorated → xem [payment-subscriptio
 - Gửi thư trực tiếp: Modal gửi email trực tiếp tới người dùng theo 4 phân loại màu sắc và biểu tượng (Thông báo, Cảnh báo, Khẩn cấp, Khen thưởng) qua endpoint `POST /api/admin/users/:userId/send-email`
 - Badge đơn chờ duyệt: `GET /api/admin/stats/pending`
 
-**AdminEconomyView (4 tab chính + tab con gạch chân):**
+**AdminEconomyView — Shop & Gamification (4 tab chính + tab con gạch chân):**
 - Cửa hàng (Items): Lọc theo danh mục (`Tất cả`, `Avatar`, `Ảnh bìa`, `Boosters`), badge màu & icon đồng bộ từ `itemTypeMeta.ts`, hiển thị tiền tệ `LexiCoin` / `Kim cương`, CRUD vật phẩm (9 loại `ENUM`), upload ảnh Cloudinary, Modal chi tiết tự đổi khung preview theo loại (`1:1` tròn cho Avatar, `16:9` cho Ảnh bìa, `1:1` vuông cho Boosters), Soft delete toggle
-- Bộ sưu tập (Collections): CRUD collections
-- Nhiệm vụ (Goals): Lọc gạch chân `Hàng ngày` / `Hàng tuần`, CRUD goal definitions
-- Thành tựu (Achievements): Lọc gạch chân 4 nhóm (`Học tập`, `Chuỗi ngày`, `Thách đấu`, `Bộ sưu tập`), CRUD achievement definitions
+- Bộ sưu tập (Collections): CRUD collections + ẩn/hiện (`PUT /api/admin/gamification/collections/:id/toggle`)
+- Nhiệm vụ (Goals): Lọc gạch chân `Hàng ngày` / `Hàng tuần`, giao diện card dùng Lucide icon động & `Zap` cho EXP, CRUD + Xóa (`DELETE`), đọc Metric Registry `GOAL` từ `GET /api/admin/gamification/metrics` và giới hạn cứng tối đa **3 nhiệm vụ `DAILY` + 3 nhiệm vụ `WEEKLY`** hoạt động đồng thời
+- Thành tựu (Achievements): Lọc gạch chân 4 nhóm (`Học tập`, `Chuỗi ngày`, `Thách đấu`, `Bộ sưu tập`), CRUD + ẩn/hiện + Xóa (`DELETE`), hỗ trợ Metric Registry dài hạn (`ACHIEVEMENT`) và đồng bộ `collection_items:<collection_id>`
 
-**Admin Campaign (Khuyến mãi):**
+**AdminFinanceView — Tài chính & Hóa đơn (3 tab):**
+- Đơn hàng (`GET /api/admin/finance/orders`): Bảng giao dịch VNĐ phân trang, tìm kiếm mã `LC{n}`/tên/email, lọc trạng thái & cổng thanh toán, mở Popup hóa đơn (`GET /api/payment/invoice/:orderId`) & tải PDF/xuất CSV, duyệt kích hoạt thủ công (`POST /api/admin/finance/orders/:orderId/approve`) hoặc hủy (`POST /api/admin/finance/orders/:orderId/cancel`) đơn `PENDING`
+- Hội viên & Ví VNĐ (`GET /api/admin/finance/subscriptions`, `GET /api/admin/finance/wallets`): Theo dõi gói trả phí đang hoạt động và danh sách ví VNĐ giữ số dư; loại trừ `gateway = 'MOCK'` khỏi tổng doanh thu thật
+
+**AdminDashboardView — Bảng điều khiển Phân tích (`GET /api/admin/dashboard?period=6m|12m`):**
+- Tổng hợp số liệu đa nguồn từ MySQL và MongoDB (`Course`, `Exam`, `ExamResult`, `ExamReport`, `CardReview`, `CommunityPost`) với biểu đồ Recharts (doanh thu theo tháng tách `SEPAY`/`WALLET` và loại trừ `MOCK`, tăng trưởng user/creator, phân bổ hạng hội viên, hoạt động học tập 14 ngày đa kênh, top gói bán chạy & hàng đợi xử lý)
+
+**Admin Campaign (Khuyến mãi) & Mock Sandbox Thanh toán:**
 - Tạo chiến dịch giảm giá: chọn gói -> `sale_percent` + `sale_ends_at`
 - Tạo gói trial đặc biệt: chọn tier (STARTER/PRO/ELITE) -> `duration_days` -> `available_from` -> `available_until`
+- Giả lập Webhook SePay (`POST /api/payment/sepay/mock-webhook`): Chỉ hiển thị trên `QRModal` đối với tài khoản role `ADMIN` để kiểm thử toàn trình webhook IPN thật (`handleSepayWebhook`) với `gateway = 'MOCK'` mà không ảnh hưởng sổ sách doanh thu
 
 ---
 
@@ -357,11 +365,11 @@ Chính sách mua/nâng cấp, bảng giá, Prorated → xem [payment-subscriptio
 LexiCore/
 ├── backend/
 │   ├── config/            # Kết nối MySQL, MongoDB, Redis
-│   ├── database/          # schema.sql (toàn bộ DDL) & upgrade_store_boosters.sql
+│   ├── database/          # schema.sql, upgrade_store_boosters.sql & migration_gamification_rewards.sql
 │   ├── errors/            # AppError class
 │   ├── middlewares/       # requireAuth, requireRole, errorHandler, multer
 │   ├── modules/
-│   │   ├── admin/         # HR + Economy + Arena admin
+│   │   ├── admin/         # Dashboard Analytics, Finance (VNĐ), Shop & Gamification Admin, HR, Marketing, Campaign
 │   │   ├── arena/         # Socket engine, rank utils, word repository
 │   │   ├── auth/          # JWT, OTP, bcrypt, profile
 │   │   ├── community/     # Bài đăng cộng đồng
@@ -386,11 +394,12 @@ LexiCore/
 │   └── server.ts          # Entry point, đăng ký routes, Socket.IO, cron init
 │
 ├── frontend/src/app/
-│   ├── components/        # UI components dùng lại (ui/segmented-tabs.tsx, dashboard/...)
+│   ├── components/        # Views chức năng (AdminDashboardView, AdminFinanceView, AdminEconomyView, AchievementsView...)
 │   ├── features/          # Tính năng theo domain (auth, community, social)
 │   ├── services/          # Axios instances, optimizeImageUrl(), getRankBadgeUrl()
 │   └── utils/             # Helpers frontend (itemTypeMeta.ts, streakHelper.ts, vipStyling.ts)
 │
+├── report/                # Báo cáo đồ án tốt nghiệp (Chuong1..Chuong7)
 └── docs/                  # Tài liệu kỹ thuật (file này đang ở đây)
 ```
 

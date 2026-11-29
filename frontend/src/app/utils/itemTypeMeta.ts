@@ -1,17 +1,19 @@
 import type { LucideIcon } from "lucide-react";
 import {
   CircleDollarSign,
+  Crown,
   Flame,
   Image as ImageIcon,
   Package,
   Shield,
   ShieldCheck,
   Star,
+  Ticket,
   TrendingUp,
   Zap,
 } from "lucide-react";
 
-export type ItemCategoryKey = "all" | "avatar" | "cover" | "boosters";
+export type ItemCategoryKey = "all" | "avatar" | "cover" | "boosters" | "vouchers";
 
 export interface ItemTypeMeta {
   icon: LucideIcon;
@@ -27,6 +29,7 @@ export const STORE_FILTER_CATEGORIES: { value: ItemCategoryKey; label: string; a
   { value: "avatar", label: "Avatar", adminLabel: "Avatar" },
   { value: "cover", label: "Cover", adminLabel: "Ảnh bìa" },
   { value: "boosters", label: "Boosters", adminLabel: "Boosters" },
+  { value: "vouchers", label: "Vouchers", adminLabel: "Voucher" },
 ];
 
 export const ITEM_TYPE_META: Record<string, ItemTypeMeta> = {
@@ -99,6 +102,22 @@ export const ITEM_TYPE_META: Record<string, ItemTypeMeta> = {
     adminLabel: "Rương bí ẩn",
     badgeClass: "bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-500/25",
     hint: "Mở 1 lần/ngày. Cuối tuần tăng tỉ lệ rơi vật phẩm hiếm!",
+  },
+  SHOP_VOUCHER: {
+    icon: Ticket,
+    category: "vouchers",
+    label: "Voucher Shop",
+    adminLabel: "Voucher Cửa hàng",
+    badgeClass: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25",
+    hint: "Giảm giá Coin hoặc Kim cương khi mua vật phẩm trong Reward Store.",
+  },
+  PAYMENT_VOUCHER: {
+    icon: Crown,
+    category: "vouchers",
+    label: "Voucher Thanh Toán",
+    adminLabel: "Voucher Thanh toán VNĐ",
+    badgeClass: "bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/25",
+    hint: "Giảm giá VNĐ khi đăng ký/nâng cấp gói Hội viên hoặc nạp Coin/Diamond (tự động áp dụng khi Auto-Renew).",
   },
 };
 

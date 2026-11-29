@@ -15,6 +15,18 @@ import {
     STREAK_RESTORE_WINDOW_MS,
 } from '../../utils/streak';
 
+import {
+    VOUCHER_TYPES,
+    VoucherType,
+    hasVoucherSchema,
+    expireStaleUserVouchers,
+    grantUserVoucher,
+    getActiveUserVouchers,
+    lockAndValidateUserVoucher,
+    markUserVoucherUsed,
+    computeDiscountedStorePrice,
+} from './voucher-service';
+
 const PERMANENT_ITEM_TYPES = new Set(['AVATAR', 'COVER_PHOTO', 'THEME']);
 const TOGGLEABLE_BOOSTER_TYPES = new Set([
     'STREAK_FREEZE',
@@ -30,8 +42,10 @@ const MYSTERY_REWARD_POOL_TYPES = [
     'RANK_SHIELD',
     'STREAK_FREEZE',
     'STREAK_RESTORE',
+    'SHOP_VOUCHER',
+    'PAYMENT_VOUCHER',
 ] as const;
-const RARE_REWARD_TYPES = new Set(['STREAK_FREEZE', 'STREAK_RESTORE']);
+const RARE_REWARD_TYPES = new Set(['STREAK_FREEZE', 'STREAK_RESTORE', 'PAYMENT_VOUCHER']);
 
 const MYSTERY_BOX_DAILY_TTL_SEC = 90000;
 
@@ -61,20 +75,45 @@ async function hasOpenedMysteryBoxToday(userId: string): Promise<boolean> {
 }
 
 export const getActiveItems = async (userId: string) => {
+    const voucherReady = await hasVoucherSchema();
+    if (voucherReady) {
+        await expireStaleUserVouchers(pool, userId);
+    }
+
+    const selectItemsQuery = voucherReady
+        ? `SELECT i.id, i.name, i.type, i.price, i.price_type, i.description, i.image_url,
+                  i.required_level, i.collection_id, i.discount_percent, i.duration_days,
+                  CASE WHEN ui.item_id IS NOT NULL THEN TRUE ELSE FALSE END AS is_owned,
+                  CASE
+                    WHEN i.type IN ('SHOP_VOUCHER', 'PAYMENT_VOUCHER') THEN COALESCE((
+                        SELECT COUNT(*) FROM user_vouchers uv
+                        WHERE uv.item_id = i.id AND uv.user_id = ? AND uv.status = 'ACTIVE' AND uv.expires_at > NOW()
+                    ), 0)
+                    ELSE COALESCE(ui.quantity, 0)
+                  END AS owned_quantity,
+                  COALESCE(ui.is_active, FALSE) AS is_item_active
+           FROM items i
+           LEFT JOIN user_items ui ON i.id = ui.item_id AND ui.user_id = ?
+           WHERE i.is_active = TRUE
+           ORDER BY
+              CASE WHEN i.type IN ('AVATAR', 'COVER_PHOTO') AND ui.item_id IS NOT NULL THEN 1 ELSE 0 END ASC,
+              i.price ASC`
+        : `SELECT i.id, i.name, i.type, i.price, i.price_type, i.description, i.image_url, i.required_level, i.collection_id,
+                  0 AS discount_percent, 14 AS duration_days,
+                  CASE WHEN ui.item_id IS NOT NULL THEN TRUE ELSE FALSE END AS is_owned,
+                  COALESCE(ui.quantity, 0) AS owned_quantity,
+                  COALESCE(ui.is_active, FALSE) AS is_item_active
+           FROM items i
+           LEFT JOIN user_items ui ON i.id = ui.item_id AND ui.user_id = ?
+           WHERE i.is_active = TRUE
+           ORDER BY
+              CASE WHEN i.type IN ('AVATAR', 'COVER_PHOTO') AND ui.item_id IS NOT NULL THEN 1 ELSE 0 END ASC,
+              i.price ASC`;
+
+    const queryParams = voucherReady ? [userId, userId] : [userId];
+
     const [rows, openedMysteryToday] = await Promise.all([
-        pool.execute(
-            `SELECT i.id, i.name, i.type, i.price, i.price_type, i.description, i.image_url, i.required_level, i.collection_id,
-                    CASE WHEN ui.item_id IS NOT NULL THEN TRUE ELSE FALSE END AS is_owned,
-                    COALESCE(ui.quantity, 0) AS owned_quantity,
-                    COALESCE(ui.is_active, FALSE) AS is_item_active
-             FROM items i
-             LEFT JOIN user_items ui ON i.id = ui.item_id AND ui.user_id = ?
-             WHERE i.is_active = TRUE
-             ORDER BY
-                CASE WHEN i.type IN ('AVATAR', 'COVER_PHOTO') AND ui.item_id IS NOT NULL THEN 1 ELSE 0 END ASC,
-                i.price ASC`,
-            [userId]
-        ).then(([r]) => r as any[]),
+        pool.execute(selectItemsQuery, queryParams).then(([r]) => r as any[]),
         hasOpenedMysteryBoxToday(userId),
     ]);
 
@@ -88,12 +127,16 @@ export const getActiveItems = async (userId: string) => {
 };
 
 export const findItemById = async (id: string) => {
-    const [rows] = await pool.execute(
-        `SELECT id, name, type, price, price_type, description, is_active, collection_id, image_url, required_level
-         FROM items
-         WHERE id = ? LIMIT 1`,
-        [id]
-    );
+    const voucherReady = await hasVoucherSchema();
+    const sql = voucherReady
+        ? `SELECT id, name, type, price, price_type, description, is_active, collection_id, image_url, required_level, discount_percent, duration_days
+           FROM items
+           WHERE id = ? LIMIT 1`
+        : `SELECT id, name, type, price, price_type, description, is_active, collection_id, image_url, required_level, 0 AS discount_percent, 14 AS duration_days
+           FROM items
+           WHERE id = ? LIMIT 1`;
+
+    const [rows] = await pool.execute(sql, [id]);
     const items = rows as any[];
     return items.length > 0 ? items[0] : null;
 };
@@ -104,41 +147,71 @@ export const getUserInventory = async (userId: string) => {
          FROM user_items ui
          JOIN items i ON i.id = ui.item_id
          WHERE ui.user_id = ? AND ui.quantity > 0
+           AND i.type NOT IN ('SHOP_VOUCHER', 'PAYMENT_VOUCHER')
          ORDER BY ui.is_active DESC, i.type ASC, i.name ASC`,
         [userId]
     );
-    return rows as any[];
+
+    const activeVouchers = await getActiveUserVouchers(userId);
+    const mappedVouchers = activeVouchers.map((v) => ({
+        id: v.item_id,
+        voucher_id: v.id,
+        quantity: 1,
+        is_active: 0,
+        name: v.name,
+        type: v.voucher_type,
+        description: v.description,
+        image_url: v.image_url,
+        price_type: 'COIN',
+        discount_percent: v.discount_percent,
+        duration_days: v.duration_days,
+        expires_at: v.expires_at,
+        source: v.source,
+    }));
+
+    return [...mappedVouchers, ...(rows as any[])];
 };
 
 function pickMysteryRewardCandidate(candidates: any[], weekend: boolean) {
-    // Trọng số theo ngày thường vs cuối tuần (Freeze & Restore tăng mạnh vào Thứ 7 / Chủ Nhật)
+    // Trọng số theo ngày thường vs cuối tuần:
+    // - Voucher Cửa hàng: 15%
+    // - Voucher Thanh toán VNĐ (hiếm hơn): 5% ngày thường / 7% cuối tuần
+    // - Streak Freeze & Restore tăng mạnh cuối tuần
     const typeWeights: Record<string, number> = weekend
         ? {
-              EXP_BOOSTER: 18,
-              COIN_BOOSTER: 18,
-              RANK_BOOST: 17,
-              RANK_SHIELD: 17,
-              STREAK_FREEZE: 15,
-              STREAK_RESTORE: 15,
+              EXP_BOOSTER: 14.5,
+              COIN_BOOSTER: 14.5,
+              RANK_BOOST: 14.5,
+              RANK_SHIELD: 14.5,
+              STREAK_FREEZE: 10,
+              STREAK_RESTORE: 10,
+              SHOP_VOUCHER: 15,
+              PAYMENT_VOUCHER: 7,
           }
         : {
-              EXP_BOOSTER: 25,
-              COIN_BOOSTER: 25,
-              RANK_BOOST: 22.5,
-              RANK_SHIELD: 22.5,
-              STREAK_FREEZE: 2.5,
-              STREAK_RESTORE: 2.5,
+              EXP_BOOSTER: 18.5,
+              COIN_BOOSTER: 18.5,
+              RANK_BOOST: 18.5,
+              RANK_SHIELD: 18.5,
+              STREAK_FREEZE: 3,
+              STREAK_RESTORE: 3,
+              SHOP_VOUCHER: 15,
+              PAYMENT_VOUCHER: 5,
           };
 
-    // Chia đều trọng số nếu DB có nhiều biến thể cùng một type
-    const countsByType: Record<string, number> = {};
-    for (const c of candidates) {
-        countsByType[c.type] = (countsByType[c.type] || 0) + 1;
-    }
+    // Tính tổng trọng số nội bộ theo từng type (với Voucher: % giảm càng cao tỉ lệ rơi càng thấp)
+    const rawSubWeightsByType: Record<string, number> = {};
+    const subWeights = candidates.map((c) => {
+        const subWeight = VOUCHER_TYPES.has(c.type)
+            ? 1 / Math.max(10, Number(c.discount_percent || 10))
+            : 1;
+        rawSubWeightsByType[c.type] = (rawSubWeightsByType[c.type] || 0) + subWeight;
+        return subWeight;
+    });
 
-    const weighted = candidates.map((c) => ({
+    const weighted = candidates.map((c, idx) => ({
         item: c,
-        weight: (typeWeights[c.type] ?? 10) / Math.max(1, countsByType[c.type] || 1),
+        weight: ((typeWeights[c.type] ?? 10) * subWeights[idx]!) / Math.max(1e-6, rawSubWeightsByType[c.type] || 1),
     }));
 
     const totalWeight = weighted.reduce((sum, entry) => sum + entry.weight, 0);
@@ -159,6 +232,23 @@ export interface PurchaseResult {
         image_url: string | null;
         rarity: 'RARE' | 'COMMON';
         isWeekend: boolean;
+        discountPercent?: number;
+        durationDays?: number;
+        expiresAt?: string;
+    } | null;
+    grantedVoucher?: {
+        voucherId: string;
+        discountPercent: number;
+        durationDays: number;
+        expiresAt: string;
+    } | null;
+    chargedPrice: number;
+    originalPrice: number;
+    voucherApplied?: {
+        id: string;
+        name: string;
+        discountPercent: number;
+        discountAmount: number;
     } | null;
 }
 
@@ -172,15 +262,26 @@ export const purchaseItem = async (
         price_type: string;
         required_level?: number;
         collection_id?: string | null;
-    }
+        discount_percent?: number;
+        duration_days?: number;
+    },
+    voucherId?: string
 ): Promise<PurchaseResult> => {
     const connection = await pool.getConnection();
     const todayStr = getVNDateString();
     const weekend = isVNWeekend();
+    const voucherReady = await hasVoucherSchema();
     let mysteryReward: PurchaseResult['mysteryReward'] = null;
+    let grantedVoucher: PurchaseResult['grantedVoucher'] = null;
+    let voucherApplied: PurchaseResult['voucherApplied'] = null;
+    let chargePrice = Math.max(0, Number(item.price || 0));
 
     try {
         await connection.beginTransaction();
+
+        if (VOUCHER_TYPES.has(item.type) && !voucherReady) {
+            throw new Error('VOUCHER_SCHEMA_MISSING');
+        }
 
         if (PERMANENT_ITEM_TYPES.has(item.type)) {
             const [ownedRows] = await connection.execute(
@@ -207,6 +308,22 @@ export const purchaseItem = async (
             throw new Error('LEVEL_TOO_LOW');
         }
 
+        // Kiểm tra & khóa Voucher Cửa hàng nếu học viên có chọn áp dụng
+        if (voucherId) {
+            if (item.type === 'MYSTERY_BOX' || VOUCHER_TYPES.has(item.type)) {
+                throw new Error('VOUCHER_NOT_APPLICABLE');
+            }
+            const lockedVoucher = await lockAndValidateUserVoucher(connection, userId, voucherId, 'SHOP_VOUCHER');
+            const discounted = computeDiscountedStorePrice(item.price, lockedVoucher.discountPercent);
+            chargePrice = discounted.finalPrice;
+            voucherApplied = {
+                id: lockedVoucher.id,
+                name: lockedVoucher.itemName,
+                discountPercent: lockedVoucher.discountPercent,
+                discountAmount: discounted.discountAmount,
+            };
+        }
+
         // Kiểm tra giới hạn 1 lần/ngày cho Mystery Box ngay trong Transaction sau khi khóa ví
         if (item.type === 'MYSTERY_BOX') {
             const [dailyCheck] = await connection.execute(
@@ -223,23 +340,30 @@ export const purchaseItem = async (
         }
 
         if (item.price_type === 'DIAMOND') {
-            if (wallet.diamond_balance < item.price) throw new Error('INSUFFICIENT_BALANCE');
+            if (wallet.diamond_balance < chargePrice) throw new Error('INSUFFICIENT_BALANCE');
             await connection.execute(
                 `UPDATE wallets SET diamond_balance = diamond_balance - ? WHERE user_id = ?`,
-                [item.price, userId]
+                [chargePrice, userId]
             );
         } else {
-            if (wallet.coin_balance < item.price) throw new Error('INSUFFICIENT_BALANCE');
+            if (wallet.coin_balance < chargePrice) throw new Error('INSUFFICIENT_BALANCE');
             await connection.execute(
                 `UPDATE wallets SET coin_balance = coin_balance - ? WHERE user_id = ?`,
-                [item.price, userId]
+                [chargePrice, userId]
             );
         }
 
+        if (voucherApplied) {
+            await markUserVoucherUsed(connection, voucherApplied.id, item.id);
+        }
+
         if (item.type === 'MYSTERY_BOX') {
+            const poolCols = voucherReady
+                ? `id, name, type, description, image_url, discount_percent, duration_days`
+                : `id, name, type, description, image_url, 0 AS discount_percent, 14 AS duration_days`;
             const placeholders = MYSTERY_REWARD_POOL_TYPES.map(() => '?').join(', ');
             const [poolRows] = await connection.execute(
-                `SELECT id, name, type, description, image_url
+                `SELECT ${poolCols}
                  FROM items
                  WHERE type IN (${placeholders}) AND is_active = TRUE`,
                 [...MYSTERY_REWARD_POOL_TYPES]
@@ -250,12 +374,25 @@ export const purchaseItem = async (
             }
 
             const picked = pickMysteryRewardCandidate(candidates, weekend);
-            await connection.execute(
-                `INSERT INTO user_items (id, user_id, item_id, quantity, is_active)
-                 VALUES (?, ?, ?, 1, FALSE)
-                 ON DUPLICATE KEY UPDATE quantity = quantity + 1`,
-                [uuidv4(), userId, picked.id]
-            );
+            let voucherMeta: { voucherId: string; expiresAt: string; discountPercent: number; durationDays: number } | null = null;
+
+            if (VOUCHER_TYPES.has(picked.type) && voucherReady) {
+                voucherMeta = await grantUserVoucher(connection, {
+                    userId,
+                    itemId: picked.id,
+                    voucherType: picked.type as VoucherType,
+                    discountPercent: picked.discount_percent,
+                    durationDays: picked.duration_days,
+                    source: 'MYSTERY_BOX',
+                });
+            } else {
+                await connection.execute(
+                    `INSERT INTO user_items (id, user_id, item_id, quantity, is_active)
+                     VALUES (?, ?, ?, 1, FALSE)
+                     ON DUPLICATE KEY UPDATE quantity = quantity + 1`,
+                    [uuidv4(), userId, picked.id]
+                );
+            }
 
             await connection.execute(
                 `INSERT INTO billing_transactions (id, user_id, amount, transaction_type, metadata)
@@ -263,7 +400,7 @@ export const purchaseItem = async (
                 [
                     uuidv4(),
                     userId,
-                    -item.price,
+                    -chargePrice,
                     JSON.stringify({
                         item_id: item.id,
                         item_name: item.name,
@@ -272,10 +409,15 @@ export const purchaseItem = async (
                         reward_item_id: picked.id,
                         reward_item_type: picked.type,
                         reward_item_name: picked.name,
+                        ...(voucherMeta ? { reward_voucher_id: voucherMeta.voucherId, expires_at: voucherMeta.expiresAt } : {}),
                         is_weekend: weekend,
                     }),
                 ]
             );
+
+            const isRareVoucher =
+                picked.type === 'PAYMENT_VOUCHER' ||
+                (picked.type === 'SHOP_VOUCHER' && Number(picked.discount_percent || 0) >= 25);
 
             mysteryReward = {
                 id: picked.id,
@@ -283,9 +425,45 @@ export const purchaseItem = async (
                 type: picked.type,
                 description: picked.description || null,
                 image_url: picked.image_url || null,
-                rarity: RARE_REWARD_TYPES.has(picked.type) ? 'RARE' : 'COMMON',
+                rarity: RARE_REWARD_TYPES.has(picked.type) || isRareVoucher ? 'RARE' : 'COMMON',
                 isWeekend: weekend,
+                ...(voucherMeta
+                    ? {
+                          discountPercent: voucherMeta.discountPercent,
+                          durationDays: voucherMeta.durationDays,
+                          expiresAt: voucherMeta.expiresAt,
+                      }
+                    : {}),
             };
+        } else if (VOUCHER_TYPES.has(item.type)) {
+            grantedVoucher = await grantUserVoucher(connection, {
+                userId,
+                itemId: item.id,
+                voucherType: item.type as VoucherType,
+                discountPercent: item.discount_percent,
+                durationDays: item.duration_days,
+                source: 'STORE',
+            });
+
+            await connection.execute(
+                `INSERT INTO billing_transactions (id, user_id, amount, transaction_type, metadata)
+                 VALUES (?, ?, ?, 'BUY_ITEM', ?)`,
+                [
+                    uuidv4(),
+                    userId,
+                    -chargePrice,
+                    JSON.stringify({
+                        item_id: item.id,
+                        item_name: item.name,
+                        item_type: item.type,
+                        price_type: item.price_type || 'COIN',
+                        voucher_id: grantedVoucher.voucherId,
+                        discount_percent: grantedVoucher.discountPercent,
+                        duration_days: grantedVoucher.durationDays,
+                        expires_at: grantedVoucher.expiresAt,
+                    }),
+                ]
+            );
         } else {
             await connection.execute(
                 `INSERT INTO user_items (id, user_id, item_id, quantity, is_active)
@@ -300,12 +478,21 @@ export const purchaseItem = async (
                 [
                     uuidv4(),
                     userId,
-                    -item.price,
+                    -chargePrice,
                     JSON.stringify({
                         item_id: item.id,
                         item_name: item.name,
                         item_type: item.type,
                         price_type: item.price_type || 'COIN',
+                        original_price: item.price,
+                        charged_price: chargePrice,
+                        ...(voucherApplied
+                            ? {
+                                  voucher_id: voucherApplied.id,
+                                  voucher_name: voucherApplied.name,
+                                  voucher_discount_percent: voucherApplied.discountPercent,
+                              }
+                            : {}),
                     }),
                 ]
             );
@@ -322,9 +509,9 @@ export const purchaseItem = async (
         }
 
         // --- Achievement Events (chạy sau commit) ---
-        if (item.price_type !== 'DIAMOND' && item.price > 0) {
-            await updateAchievementProgress(userId, 'total_coin_spent', item.price);
-            await updateGoalProgress(userId, 'total_coin_spent', item.price);
+        if (item.price_type !== 'DIAMOND' && chargePrice > 0) {
+            await updateAchievementProgress(userId, 'total_coin_spent', chargePrice);
+            await updateGoalProgress(userId, 'total_coin_spent', chargePrice);
         }
 
         if (item.collection_id) {
@@ -366,7 +553,7 @@ export const purchaseItem = async (
             }
         }
 
-        return { mysteryReward };
+        return { mysteryReward, grantedVoucher, chargedPrice: chargePrice, originalPrice: item.price, voucherApplied };
     } catch (error) {
         await connection.rollback();
         throw error;

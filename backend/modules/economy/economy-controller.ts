@@ -27,7 +27,10 @@ export const getInventoryHandler = async (req: Request, res: Response, next: Nex
 
 export const buyItemHandler = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        const result = await buyItem(req.user!.id, req.params.itemId as string);
+        const voucherId = typeof req.body?.voucherId === 'string' && req.body.voucherId.trim()
+            ? req.body.voucherId.trim()
+            : undefined;
+        const result = await buyItem(req.user!.id, req.params.itemId as string, voucherId);
         res.status(200).json(result);
     } catch (error) {
         next(error);

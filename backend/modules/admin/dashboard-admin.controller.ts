@@ -78,8 +78,8 @@ export const getAdminDashboardStats = async (req: Request, res: Response, next: 
         ] = await Promise.all([
             db.execute(
                 `SELECT
-                    COALESCE(SUM(CASE WHEN status = 'SUCCESS' THEN amount_vnd ELSE 0 END), 0) AS total_revenue_vnd,
-                    COUNT(CASE WHEN status = 'SUCCESS' THEN 1 END) AS total_paid_orders,
+                    COALESCE(SUM(CASE WHEN status = 'SUCCESS' AND gateway != 'MOCK' THEN amount_vnd ELSE 0 END), 0) AS total_revenue_vnd,
+                    COUNT(CASE WHEN status = 'SUCCESS' AND gateway != 'MOCK' THEN 1 END) AS total_paid_orders,
                     COUNT(CASE WHEN status = 'PENDING' THEN 1 END) AS pending_orders
                  FROM payment_orders`
             ),
@@ -92,6 +92,7 @@ export const getAdminDashboardStats = async (req: Request, res: Response, next: 
                     COUNT(*) AS orders_count
                  FROM payment_orders
                  WHERE status = 'SUCCESS'
+                   AND gateway != 'MOCK'
                    AND DATE_FORMAT(created_at, '%Y-%m') >= ?
                  GROUP BY ym
                  ORDER BY ym ASC`,
@@ -157,7 +158,7 @@ export const getAdminDashboardStats = async (req: Request, res: Response, next: 
                     COALESCE(SUM(po.amount_vnd), 0) AS revenue_vnd
                  FROM payment_orders po
                  LEFT JOIN credit_packages cp ON po.package_id = cp.id
-                 WHERE po.status = 'SUCCESS'
+                 WHERE po.status = 'SUCCESS' AND po.gateway != 'MOCK'
                  GROUP BY po.package_id, package_name, cp.package_type
                  ORDER BY revenue_vnd DESC
                  LIMIT 5`
@@ -185,7 +186,7 @@ export const getAdminDashboardStats = async (req: Request, res: Response, next: 
                  FROM payment_orders po
                  JOIN users u ON po.user_id = u.id
                  LEFT JOIN credit_packages cp ON po.package_id = cp.id
-                 WHERE po.status = 'SUCCESS'
+                 WHERE po.status = 'SUCCESS' AND po.gateway != 'MOCK'
                  ORDER BY po.created_at DESC
                  LIMIT 5`
             ),

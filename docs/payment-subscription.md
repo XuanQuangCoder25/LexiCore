@@ -187,9 +187,10 @@ Hệ thống loại bỏ hoàn toàn các cổng thanh toán doanh nghiệp ph�
 | **POST** | `/api/payment/trial/activate` | User | Kích hoạt gói dùng thử Pro 3 ngày chào mừng |
 | **POST** | `/api/payment/campaign/claim` | User | Nhận quà sự kiện chiến dịch miễn phí từ Admin (`{ campaignId }`) |
 | **GET** | `/api/payment/order-status/:orderId` | User | Polling kiểm tra trạng thái đơn hàng (PENDING / SUCCESS / FAILED) |
-| **GET** | `/api/payment/invoice/:orderId` | User | Lấy thông tin chi tiết hóa đơn điện tử phục vụ xuất chứng từ |
+| **GET** | `/api/payment/invoice/:orderId` | User (Chủ đơn) / Admin | Lấy thông tin chi tiết hóa đơn điện tử phục vụ xuất chứng từ (trả về HTTP 403 nếu không đúng chủ đơn hoặc Admin) |
 | **GET** | `/api/payment/orders` | User / Admin | Lấy danh sách lịch sử đơn hàng thanh toán đối soát |
 | **POST** | `/api/payment/sepay/webhook` | SePay Server | Webhook nhận biến động số dư ngân hàng và tự động kích hoạt dịch vụ / nạp ví |
+| **POST** | `/api/payment/sepay/mock-webhook` | Admin | Giả lập gói tin Webhook IPN SePay đi thẳng qua `handleSepayWebhook` (`isMockSimulation: true`), gắn `gateway = 'MOCK'` |
 
 ---
 
@@ -198,7 +199,7 @@ Hệ thống loại bỏ hoàn toàn các cổng thanh toán doanh nghiệp ph�
 Module thanh toán được cấu thành từ 4 bảng MySQL chính trong `schema.sql`:
 
 1. **`credit_packages`:** Danh mục các gói bán (hội viên, nạp coin/diamond), quản lý giá tiền, khuyến mãi (`sale_percent`, `sale_ends_at`), và khung giờ chiến dịch (`is_trial`, `available_from`, `available_until`).
-2. **`payment_orders`:** Lưu vết toàn bộ đơn hàng giao dịch, lưu mã tham chiếu `payment_reference`, cổng thanh toán (`gateway`: `SEPAY`, `WALLET`, `MOCK`), trạng thái đơn (`PENDING`, `SUCCESS`, `FAILED`) và thông tin phản hồi từ webhook.
+2. **`payment_orders`:** Lưu vết toàn bộ đơn hàng giao dịch, lưu mã tham chiếu `payment_reference`, cổng thanh toán (`gateway`: `SEPAY`, `WALLET`, `MOCK`), trạng thái đơn (`PENDING`, `SUCCESS`, `FAILED`, `CANCELLED`) và thông tin phản hồi từ webhook. Các đơn `MOCK` được tự động loại trừ khỏi mọi báo cáo doanh thu tiền thật tại Admin Finance và Admin Dashboard.
 3. **`user_subscription`:** Quản lý gói cước kích hoạt của từng user (quan hệ 1-1 với `users`), lưu ngày bắt đầu, ngày hết hạn, cấu hình tự động gia hạn (`auto_renew`) và thông báo qua email (`email_reminder`).
 4. **`payment_announcements`:** Quản lý các thông báo, chính sách khuyến mãi hoặc thông tin chi tiết quyền lợi hiển thị trên Tab "Thông tin" của `SubscriptionModal`.
 
@@ -276,8 +277,21 @@ Admin gửi email đến toàn bộ người dùng đang hoạt động qua `POS
 
 ---
 
-*Kết thúc tài liệu payment-subscription.md*
+---
 
-- **Môi trường Dev:** Cổng thanh toán giả lập `MOCK` được lưu trữ ở backend cho lập trình viên test nghiệp vụ nội bộ, tuyệt đối không hiển thị tùy chọn Mock trên giao diện người dùng production.
-- **Quy chuẩn văn bản giao diện:** Tuyệt đối không dùng các ký tự Unicode lạ (`·`, `—`, `–`) trong JSX hiển thị mà dùng các ký tự chuẩn (`-`, `|`, `:`, `(`, `)`).
+## 11. QUẢN TRỊ TÀI CHÍNH ADMIN (`/api/admin/finance/*`) & MOCK WEBHOOK SEPAY
+
+| Phương thức | Endpoint | Quyền hạn | Mô tả |
+| :--- | :--- | :--- | :--- |
+| **GET** | `/api/admin/finance/orders` | Admin | Danh sách đơn hàng VNĐ phân trang (`page`, `pageSize`), lọc `status`/`gateway`/`search` + tổng hợp đối soát nhanh (tự động loại trừ `gateway = 'MOCK'`) |
+| **POST** | `/api/admin/finance/orders/:orderId/approve` | Admin | Kích hoạt thủ công đơn `PENDING` sau khi Admin đối soát sao kê ngân hàng thực tế |
+| **POST** | `/api/admin/finance/orders/:orderId/cancel` | Admin | Hủy thủ công đơn `PENDING` từ trang quản trị |
+| **GET** | `/api/admin/finance/subscriptions` | Admin | Danh sách gói hội viên phân trang kèm `auto_renew`, `email_reminder` và ngày hết hạn |
+| **GET** | `/api/admin/finance/wallets` | Admin | Danh sách tài khoản đang nắm giữ số dư Ví VNĐ (`vnd_balance > 0`) phân trang |
+| **GET** | `/api/admin/dashboard?period=6m\|12m` | Admin | Số liệu phân tích doanh thu thật (loại trừ `MOCK`), tăng trưởng người dùng, gói hội viên & hoạt động học tập đa nguồn MySQL/MongoDB |
+
+- **Kiểm thử Mock Webhook cho Admin (`simulateSepayMockForOrder`):** Toàn bộ endpoint mô phỏng (`/api/payment/mock/init`, `/api/payment/mock/confirm`, `/api/payment/sepay/mock-webhook`) được khóa bằng middleware `requireRole(['admin'])`. Trên giao diện `QRModal.tsx`, bảng điều khiển giả lập chỉ xuất hiện khi tài khoản đăng nhập có vai trò Admin. Khi kích hoạt, hệ thống tạo payload IPN chuẩn SePay và gọi trực tiếp hàm xử lý thật `handleSepayWebhook(..., { isMockSimulation: true })`, giúp kiểm chứng đủ luồng bóc mã `LC{n}`, khóa dòng `FOR UPDATE`, bù trừ Prorated, nạp ví/cộng tài nguyên và gửi email thông báo; riêng cột `gateway` lưu là `'MOCK'` để tách sạch khỏi số liệu doanh thu thật trong `finance-admin.controller.ts` và `dashboard-admin.controller.ts`.
+- **Quy chuẩn văn bản giao diện:** Tuyệt đối không dùng các ký tự Unicode lạ (`·`, `—`, `–`, `•`) trong JSX hiển thị mà dùng các ký tự chuẩn (`-`, `|`, `:`, `(`, `)`).
+
+*Kết thúc tài liệu payment-subscription.md*
 

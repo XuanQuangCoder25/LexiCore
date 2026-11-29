@@ -31,6 +31,26 @@ export { TIER_RANKS };
 import { getActiveCampaigns } from './campaign.repository';
 export { claimCampaignGift, claimRewardCampaign, getActiveRewardCampaigns } from './campaign.service';
 import { sendSubscriptionSuccessEmail } from '../email/email.service';
+import {
+    getActiveUserVouchers,
+    lockAndValidateUserVoucher,
+    markUserVoucherUsed,
+    computeDiscountedVnd,
+} from '../economy/voucher-service';
+
+function toVoucherAppError(err: any): AppError | null {
+    const code = err?.message;
+    if (code === 'VOUCHER_NOT_FOUND') return new AppError('Voucher không tồn tại hoặc không thuộc sở hữu của bạn', 404);
+    if (code === 'VOUCHER_INVALID_TYPE') return new AppError('Voucher này chỉ dùng trong Cửa hàng, không áp dụng cho thanh toán VNĐ', 400);
+    if (code === 'VOUCHER_USED') return new AppError('Voucher này đã được sử dụng trước đó', 400);
+    if (code === 'VOUCHER_EXPIRED') return new AppError('Voucher này đã hết hạn sử dụng', 400);
+    if (code === 'VOUCHER_SCHEMA_MISSING') return new AppError('Hệ thống chưa chạy migration Voucher trên DB', 400);
+    return null;
+}
+
+export const getMyCheckoutVouchers = async (userId: string) => {
+    return await getActiveUserVouchers(userId, 'PAYMENT_VOUCHER');
+};
 
 // ============================================================
 // Helpers
@@ -319,7 +339,7 @@ export const patchSubscriptionSettings = async (
 // Wallet Pay (mua gói bằng Ví LexiCore)
 // ============================================================
 
-export const payWithWallet = async (userId: string, packageId: string) => {
+export const payWithWallet = async (userId: string, packageId: string, voucherId?: string) => {
     const pkg = await getPackageById(packageId);
     if (!pkg) throw new AppError('Gói không tồn tại', 404);
 
@@ -336,12 +356,35 @@ export const payWithWallet = async (userId: string, packageId: string) => {
         throw new AppError(pricing.message || 'Chỉ có thể nâng cấp chu kỳ bằng hoặc dài hơn', 400);
     }
 
-    const finalPrice = pricing.finalPrice;
-    if (finalPrice === 0) throw new AppError('Giá trị gói thanh toán không hợp lệ', 400);
+    const basePrice = pricing.finalPrice;
+    if (basePrice === 0) throw new AppError('Giá trị gói thanh toán không hợp lệ', 400);
 
     const conn = await (pool as any).getConnection();
     try {
         await conn.beginTransaction();
+
+        let finalPrice = basePrice;
+        let appliedVoucher: { id: string; itemName: string; discountPercent: number; discountVnd: number } | null = null;
+
+        if (voucherId) {
+            if (pkg.id === 'pkg_wallet_topup' || pkg.slug === 'wallet-topup') {
+                throw new AppError('Voucher không áp dụng cho giao dịch nạp tiền Ví LexiCore', 400);
+            }
+            let locked: Awaited<ReturnType<typeof lockAndValidateUserVoucher>>;
+            try {
+                locked = await lockAndValidateUserVoucher(conn, userId, voucherId, 'PAYMENT_VOUCHER');
+            } catch (vErr: any) {
+                throw toVoucherAppError(vErr) || vErr;
+            }
+            const discounted = computeDiscountedVnd(basePrice, locked.discountPercent);
+            finalPrice = discounted.finalPrice;
+            appliedVoucher = {
+                id: locked.id,
+                itemName: locked.itemName,
+                discountPercent: locked.discountPercent,
+                discountVnd: discounted.discountVnd,
+            };
+        }
 
         // Trừ tiền ví
         const ok = await deductWalletVnd(conn, userId, finalPrice);
@@ -351,19 +394,33 @@ export const payWithWallet = async (userId: string, packageId: string) => {
         const orderId = uuidv4();
         const orderCode = await generateUniqueOrderCode();
         const walletTxnId = `WALLET_${orderId.slice(0, 8).toUpperCase()}`;
-        const metadata = pricing.isUpgrade ? {
-            isUpgrade: true,
-            fromTier: pricing.currentTier,
-            toTier: pricing.targetTier,
-            unusedOldValue: pricing.unusedOldValue,
-            remainingDays: pricing.remainingDays,
-            originalPrice: pricing.originalPrice,
-        } : null;
+
+        if (appliedVoucher) {
+            await markUserVoucherUsed(conn, appliedVoucher.id, orderId);
+        }
+
+        const metadataObj: Record<string, any> = {};
+        if (pricing.isUpgrade) {
+            metadataObj.isUpgrade = true;
+            metadataObj.fromTier = pricing.currentTier;
+            metadataObj.toTier = pricing.targetTier;
+            metadataObj.unusedOldValue = pricing.unusedOldValue;
+            metadataObj.remainingDays = pricing.remainingDays;
+            metadataObj.originalPrice = pricing.originalPrice;
+        }
+        if (appliedVoucher) {
+            metadataObj.voucherId = appliedVoucher.id;
+            metadataObj.voucherName = appliedVoucher.itemName;
+            metadataObj.voucherPercent = appliedVoucher.discountPercent;
+            metadataObj.discountVnd = appliedVoucher.discountVnd;
+            metadataObj.originalFinalPrice = basePrice;
+        }
+        const metadataJson = Object.keys(metadataObj).length > 0 ? JSON.stringify(metadataObj) : null;
 
         await conn.execute(
             `INSERT INTO payment_orders (id, user_id, package_id, amount_vnd, gateway, status, gateway_txn_id, payment_reference, metadata)
              VALUES (?, ?, ?, ?, 'WALLET', 'SUCCESS', ?, ?, ?)`,
-            [orderId, userId, packageId, finalPrice, walletTxnId, orderCode, metadata ? JSON.stringify(metadata) : null]
+            [orderId, userId, packageId, finalPrice, walletTxnId, orderCode, metadataJson]
         );
 
         // Cộng coin/diamond (nếu là topup pack)
@@ -387,6 +444,7 @@ export const payWithWallet = async (userId: string, packageId: string) => {
             diamondEarned: pkg.diamond_amount,
             amountVnd:     finalPrice,
             isUpgrade:     pricing.isUpgrade,
+            ...(appliedVoucher ? { voucherApplied: appliedVoucher } : {}),
         };
     } catch (err) {
         await conn.rollback();
@@ -515,7 +573,7 @@ export const confirmMockPayment = async (userId: string, orderId: string) => {
 // SePay Integration (VietQR + Webhook)
 // ============================================================
 
-export const initSepayPayment = async (userId: string, packageId: string) => {
+export const initSepayPayment = async (userId: string, packageId: string, voucherId?: string) => {
     const pkg = await getPackageById(packageId);
     if (!pkg) throw new AppError('Gói không tồn tại', 404);
 
@@ -527,23 +585,53 @@ export const initSepayPayment = async (userId: string, packageId: string) => {
         throw new AppError(pricing.message || 'Chỉ có thể nâng cấp chu kỳ bằng hoặc dài hơn', 400);
     }
 
-    const finalPrice = pricing.finalPrice;
-    if (finalPrice <= 0) {
+    const basePrice = pricing.finalPrice;
+    if (basePrice <= 0) {
         throw new AppError('Gói miễn phí không cần thanh toán qua ngân hàng', 400);
+    }
+
+    let finalPrice = basePrice;
+    let appliedVoucher: { id: string; itemName: string; discountPercent: number; discountVnd: number } | null = null;
+    if (voucherId) {
+        if (pkg.id === 'pkg_wallet_topup' || pkg.slug === 'wallet-topup') {
+            throw new AppError('Voucher không áp dụng cho giao dịch nạp tiền Ví LexiCore', 400);
+        }
+        const activeVouchers = await getActiveUserVouchers(userId, 'PAYMENT_VOUCHER');
+        const matched = activeVouchers.find((v) => v.id === voucherId);
+        if (!matched) {
+            throw new AppError('Voucher thanh toán không tồn tại hoặc đã hết hạn', 400);
+        }
+        const discounted = computeDiscountedVnd(basePrice, matched.discount_percent);
+        finalPrice = discounted.finalPrice;
+        appliedVoucher = {
+            id: matched.id,
+            itemName: matched.name,
+            discountPercent: matched.discount_percent,
+            discountVnd: discounted.discountVnd,
+        };
     }
 
     // Tự động hủy các đơn PENDING cũ của user trước khi tạo đơn mới
     await cancelPendingOrdersOfUser(userId);
 
-    // Tạo đơn với metadata ghi nhận nếu là đơn nâng cấp
-    const metadata = pricing.isUpgrade ? {
-        isUpgrade: true,
-        fromTier: pricing.currentTier,
-        toTier: pricing.targetTier,
-        unusedOldValue: pricing.unusedOldValue,
-        remainingDays: pricing.remainingDays,
-        originalPrice: pricing.originalPrice,
-    } : null;
+    // Tạo đơn với metadata ghi nhận nếu là đơn nâng cấp hoặc có Voucher
+    const metadataObj: Record<string, any> = {};
+    if (pricing.isUpgrade) {
+        metadataObj.isUpgrade = true;
+        metadataObj.fromTier = pricing.currentTier;
+        metadataObj.toTier = pricing.targetTier;
+        metadataObj.unusedOldValue = pricing.unusedOldValue;
+        metadataObj.remainingDays = pricing.remainingDays;
+        metadataObj.originalPrice = pricing.originalPrice;
+    }
+    if (appliedVoucher) {
+        metadataObj.voucherId = appliedVoucher.id;
+        metadataObj.voucherName = appliedVoucher.itemName;
+        metadataObj.voucherPercent = appliedVoucher.discountPercent;
+        metadataObj.discountVnd = appliedVoucher.discountVnd;
+        metadataObj.originalFinalPrice = basePrice;
+    }
+    const metadata = Object.keys(metadataObj).length > 0 ? metadataObj : null;
 
     const orderId = await createPaymentOrder(userId, packageId, finalPrice, 'SEPAY', metadata);
 
@@ -564,12 +652,14 @@ export const initSepayPayment = async (userId: string, packageId: string) => {
         orderId,
         orderCode,
         amountVnd: finalPrice,
+        originalAmountVnd: basePrice,
         bankCode,
         accountNumber: accNumber,
         accountName:   accName,
         qrUrl,
         isUpgrade: pricing.isUpgrade,
         pricingDetails: pricing,
+        ...(appliedVoucher ? { voucherApplied: appliedVoucher } : {}),
     };
 };
 
@@ -760,15 +850,20 @@ export const handleSepayWebhook = async (
             await topupWalletVnd(conn, order.user_id, Number(order.amount_vnd));
             console.log(`[SePay Webhook] Đã nạp thành công ${order.amount_vnd} VNĐ vào Ví LexiCore của user ${order.user_id}`);
         } else {
+            let parsedMeta: any = null;
+            try {
+                if (order.metadata) {
+                    parsedMeta = typeof order.metadata === 'string' ? JSON.parse(order.metadata) : order.metadata;
+                }
+            } catch { }
+
+            if (parsedMeta?.voucherId) {
+                await markUserVoucherUsed(conn, String(parsedMeta.voucherId), order.id);
+            }
+
             // Kích hoạt subscription nếu là gói SUBSCRIPTION
             if (order.package_type === 'SUBSCRIPTION' && order.tier && order.duration_days) {
-                let isUpgrade = false;
-                try {
-                    if (order.metadata) {
-                        const meta = typeof order.metadata === 'string' ? JSON.parse(order.metadata) : order.metadata;
-                        if (meta?.isUpgrade) isUpgrade = true;
-                    }
-                } catch { }
+                const isUpgrade = Boolean(parsedMeta?.isUpgrade);
 
                 await activateSubscription(
                     conn,

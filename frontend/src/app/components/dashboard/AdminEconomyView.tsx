@@ -57,6 +57,8 @@ interface AdminItem {
   collection_id?: string;
   collection_name?: string;
   required_level?: number;
+  discount_percent?: number;
+  duration_days?: number;
 }
 
 interface AdminCollection {
@@ -390,6 +392,8 @@ export function AdminView() {
           description: editFields.description,
           image_url: editFields.image_url,
           required_level: editFields.required_level,
+          discount_percent: editFields.discount_percent ?? 0,
+          duration_days: editFields.duration_days ?? 14,
           collection_id: editFields.collection_id,
           is_active: editFields.is_active !== undefined ? editFields.is_active : selectedItem.is_active,
         }),
@@ -426,6 +430,14 @@ export function AdminView() {
         required_level: (editFields.required_level && !isNaN(editFields.required_level) && editFields.required_level > 0)
           ? editFields.required_level
           : 1,
+        discount_percent:
+          editFields.type === "SHOP_VOUCHER" || editFields.type === "PAYMENT_VOUCHER"
+            ? (editFields.discount_percent ?? 10)
+            : 0,
+        duration_days:
+          editFields.type === "SHOP_VOUCHER" || editFields.type === "PAYMENT_VOUCHER"
+            ? (editFields.duration_days ?? 14)
+            : 14,
         collection_id: editFields.collection_id || null,
       };
 
@@ -948,6 +960,11 @@ export function AdminView() {
                           )}
                           <div>
                             <p className="font-semibold text-sm text-foreground">{item.name}</p>
+                            {(item.type === "SHOP_VOUCHER" || item.type === "PAYMENT_VOUCHER") && (
+                              <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 mt-0.5">
+                                Giảm {item.discount_percent || 10}% | HSD {item.duration_days || 14} ngày
+                              </p>
+                            )}
                             <p className="text-xs text-muted-foreground truncate max-w-[220px] mt-0.5">{item.description || ""}</p>
                           </div>
                         </div>
@@ -1423,6 +1440,12 @@ export function AdminView() {
                 { label: "Tên vật phẩm", field: "name", type: "text" },
                 { label: "Mô tả", field: "description", type: "text" },
                 { label: "Loại", field: "type", type: "select_type" },
+                ...((editFields.type === "SHOP_VOUCHER" || editFields.type === "PAYMENT_VOUCHER" || selectedItem.type === "SHOP_VOUCHER" || selectedItem.type === "PAYMENT_VOUCHER")
+                  ? [
+                      { label: "Phần trăm giảm giá (%)", field: "discount_percent" as keyof AdminItem, type: "number" },
+                      { label: "Thời hạn sử dụng (ngày)", field: "duration_days" as keyof AdminItem, type: "number" },
+                    ]
+                  : []),
                 { label: "Loại tiền tệ", field: "price_type", type: "select_currency" },
                 { label: "Giá", field: "price", type: "number" },
                 { label: "URL ảnh", field: "image_url", type: "text" },
@@ -2355,7 +2378,34 @@ export function AdminView() {
                   required
                   className="w-full p-2 rounded-md border bg-background text-sm"
                   value={editFields.type || "AVATAR"}
-                  onChange={e => setEditFields(f => ({ ...f, type: e.target.value }))}
+                  onChange={e => {
+                    const nextType = e.target.value;
+                    const isNextVoucher = nextType === "SHOP_VOUCHER" || nextType === "PAYMENT_VOUCHER";
+                    const defaultUrl =
+                      nextType === "PAYMENT_VOUCHER"
+                        ? "/assets/items/item_payment_voucher.jpg"
+                        : nextType === "SHOP_VOUCHER"
+                          ? "/assets/items/item_shop_voucher.jpg"
+                          : "";
+                    setEditFields(f => {
+                      const prevImg = f.image_url || "";
+                      const isPrevDefault =
+                        !prevImg ||
+                        prevImg === "/assets/items/item_shop_voucher.jpg" ||
+                        prevImg === "/assets/items/item_payment_voucher.jpg";
+                      return {
+                        ...f,
+                        type: nextType,
+                        ...(isNextVoucher
+                          ? {
+                              discount_percent: f.discount_percent ?? 10,
+                              duration_days: f.duration_days ?? 14,
+                            }
+                          : {}),
+                        ...(isPrevDefault ? { image_url: defaultUrl } : {}),
+                      };
+                    });
+                  }}
                 >
                   {ITEM_TYPE_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -2363,6 +2413,35 @@ export function AdminView() {
                 </select>
               </div>
             </div>
+
+            {(editFields.type === "SHOP_VOUCHER" || editFields.type === "PAYMENT_VOUCHER") && (
+              <div className="grid grid-cols-2 gap-4 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold">Phần trăm giảm (%) <span className="text-red-500">*</span></label>
+                  <input
+                    type="number"
+                    required
+                    min="1"
+                    max="95"
+                    className="w-full p-2 rounded-md border bg-background text-sm"
+                    value={editFields.discount_percent ?? 10}
+                    onChange={e => setEditFields(f => ({ ...f, discount_percent: Number(e.target.value) }))}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold">Hạn sử dụng (ngày) <span className="text-red-500">*</span></label>
+                  <input
+                    type="number"
+                    required
+                    min="1"
+                    max="365"
+                    className="w-full p-2 rounded-md border bg-background text-sm"
+                    value={editFields.duration_days ?? 14}
+                    onChange={e => setEditFields(f => ({ ...f, duration_days: Number(e.target.value) }))}
+                  />
+                </div>
+              </div>
+            )}
 
             <div className="space-y-2">
               <label className="text-sm font-medium">Mô tả</label>

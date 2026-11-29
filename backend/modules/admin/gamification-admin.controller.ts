@@ -2,6 +2,12 @@ import { Request, Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { pool } from '../../config/mysql';
 import { generateSequentialId } from '../../utils/generateSequentialId';
+import {
+    VOUCHER_TYPES,
+    hasVoucherSchema,
+    normalizeDiscountPercent,
+    normalizeDurationDays,
+} from '../economy/voucher-service';
 
 const db = pool as any;
 
@@ -296,21 +302,41 @@ export const toggleCollectionActive = async (req: Request, res: Response): Promi
 // ITEMS CRUD
 
 export const getAllItems = async (req: Request, res: Response): Promise<void> => {
-    const [rows] = await db.execute(
-        `SELECT i.id, i.name, i.type, i.price, i.price_type, i.description, i.image_url,
-                i.required_level, i.is_active, i.collection_id, c.name as collection_name
-         FROM items i
-         LEFT JOIN collections c ON i.collection_id = c.id
-         ORDER BY i.is_active DESC, i.collection_id, i.type`
-    );
+    const voucherReady = await hasVoucherSchema();
+    const sql = voucherReady
+        ? `SELECT i.id, i.name, i.type, i.price, i.price_type, i.description, i.image_url,
+                  i.required_level, i.discount_percent, i.duration_days, i.is_active, i.collection_id, c.name as collection_name
+           FROM items i
+           LEFT JOIN collections c ON i.collection_id = c.id
+           ORDER BY i.is_active DESC, i.collection_id, i.type`
+        : `SELECT i.id, i.name, i.type, i.price, i.price_type, i.description, i.image_url,
+                  i.required_level, 0 AS discount_percent, 14 AS duration_days, i.is_active, i.collection_id, c.name as collection_name
+           FROM items i
+           LEFT JOIN collections c ON i.collection_id = c.id
+           ORDER BY i.is_active DESC, i.collection_id, i.type`;
+
+    const [rows] = await db.execute(sql);
     res.json({ success: true, data: rows });
 };
 
 export const createItem = async (req: Request, res: Response): Promise<void> => {
-    const { name, type, price, price_type, description, image_url, required_level, collection_id } = req.body;
+    const {
+        name, type, price, price_type, description, image_url,
+        required_level, collection_id, discount_percent, duration_days,
+    } = req.body;
 
     if (!name || !type || price === undefined) {
         res.status(400).json({ success: false, message: 'Thiếu thông tin bắt buộc: name, type, price.' });
+        return;
+    }
+
+    const voucherReady = await hasVoucherSchema();
+    const isVoucher = VOUCHER_TYPES.has(String(type));
+    if (isVoucher && !voucherReady) {
+        res.status(400).json({
+            success: false,
+            message: 'Chưa chạy migration_vouchers.sql trên DataGrip nên chưa thể tạo Voucher.',
+        });
         return;
     }
 
@@ -323,28 +349,93 @@ export const createItem = async (req: Request, res: Response): Promise<void> => 
         }
         const prefix = `${type.toLowerCase()}_${collection_id}`;
         id = await generateSequentialId(prefix, 'items');
+    } else if (isVoucher) {
+        const pct = normalizeDiscountPercent(discount_percent);
+        const prefix = type === 'PAYMENT_VOUCHER' ? `item_voucher_pay_${pct}` : `item_voucher_shop_${pct}`;
+        id = await generateSequentialId(prefix, 'items');
     } else {
         id = uuidv4();
     }
 
-    await db.execute(
-        `INSERT INTO items (id, name, type, price, price_type, description, image_url, required_level, collection_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [id, name, type, price, price_type || 'COIN', description || null,
-            image_url || null, required_level || 1, collection_id || null]
-    );
+    const defaultVoucherImage =
+        type === 'PAYMENT_VOUCHER'
+            ? '/assets/items/item_payment_voucher.jpg'
+            : type === 'SHOP_VOUCHER'
+                ? '/assets/items/item_shop_voucher.jpg'
+                : null;
+    const resolvedImageUrl = image_url || defaultVoucherImage;
+
+    if (voucherReady) {
+        const safeDiscount = isVoucher ? normalizeDiscountPercent(discount_percent) : 0;
+        const safeDuration = isVoucher ? normalizeDurationDays(duration_days) : 14;
+        await db.execute(
+            `INSERT INTO items (id, name, type, price, price_type, description, image_url, required_level, discount_percent, duration_days, collection_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+                id,
+                name,
+                type,
+                price,
+                price_type || 'COIN',
+                description || null,
+                resolvedImageUrl,
+                required_level || 1,
+                safeDiscount,
+                safeDuration,
+                collection_id || null,
+            ]
+        );
+    } else {
+        await db.execute(
+            `INSERT INTO items (id, name, type, price, price_type, description, image_url, required_level, collection_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [id, name, type, price, price_type || 'COIN', description || null,
+                resolvedImageUrl, required_level || 1, collection_id || null]
+        );
+    }
     res.status(201).json({ success: true, message: 'Tạo Item thành công.', id });
 };
 
 export const updateItem = async (req: Request, res: Response): Promise<void> => {
     const { id } = req.params;
-    const { name, type, price, price_type, description, image_url, required_level, collection_id, is_active } = req.body;
+    const {
+        name, type, price, price_type, description, image_url,
+        required_level, collection_id, is_active, discount_percent, duration_days,
+    } = req.body;
 
-    await db.execute(
-        `UPDATE items SET name=?, type=?, price=?, price_type=?, description=?, image_url=?,
-         required_level=?, collection_id=?, is_active=? WHERE id=?`,
-        [name, type, price, price_type, description, image_url, required_level, collection_id || null, is_active, id]
-    );
+    const voucherReady = await hasVoucherSchema();
+    const isVoucher = VOUCHER_TYPES.has(String(type));
+
+    if (voucherReady) {
+        const safeDiscount = isVoucher ? normalizeDiscountPercent(discount_percent) : 0;
+        const safeDuration = isVoucher ? normalizeDurationDays(duration_days) : 14;
+        await db.execute(
+            `UPDATE items
+             SET name=?, type=?, price=?, price_type=?, description=?, image_url=?,
+                 required_level=?, discount_percent=?, duration_days=?, collection_id=?, is_active=?
+             WHERE id=?`,
+            [
+                name,
+                type,
+                price,
+                price_type,
+                description ?? null,
+                image_url ?? null,
+                required_level ?? 1,
+                safeDiscount,
+                safeDuration,
+                collection_id || null,
+                is_active,
+                id,
+            ]
+        );
+    } else {
+        await db.execute(
+            `UPDATE items SET name=?, type=?, price=?, price_type=?, description=?, image_url=?,
+             required_level=?, collection_id=?, is_active=? WHERE id=?`,
+            [name, type, price, price_type, description ?? null, image_url ?? null, required_level ?? 1, collection_id || null, is_active, id]
+        );
+    }
     res.json({ success: true, message: 'Đã cập nhật Item.' });
 };
 

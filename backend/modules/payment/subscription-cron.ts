@@ -7,6 +7,12 @@ import {
     deductWalletVnd,
     cleanupOldOrders,
 } from '../payment/payment.repository';
+import {
+    lockBestAutoRenewVoucher,
+    markUserVoucherUsed,
+    computeDiscountedVnd,
+    expireStaleUserVouchers,
+} from '../economy/voucher-service';
 
 // ============================================================
 // Auto-renew: chạy hàng ngày lúc 00:05 giờ Việt Nam
@@ -28,11 +34,16 @@ async function processAutoRenew(): Promise<void> {
             try {
                 await conn.beginTransaction();
 
-                const price = Number(sub.price_vnd);
+                const originalPrice = Number(sub.price_vnd);
+                const bestVoucher = await lockBestAutoRenewVoucher(conn, sub.user_id);
+                const discounted = bestVoucher
+                    ? computeDiscountedVnd(originalPrice, bestVoucher.discountPercent)
+                    : { finalPrice: originalPrice, discountVnd: 0 };
+                const price = discounted.finalPrice;
                 const ok = await deductWalletVnd(conn, sub.user_id, price);
 
                 if (!ok) {
-                    // Không đủ số dư: tắt auto_renew, để gói tự expire
+                    // Không đủ số dư: tắt auto_renew, để gói tự expire (KHÔNG tiêu hủy voucher khi gia hạn thất bại)
                     await conn.execute(
                         `UPDATE user_subscription SET auto_renew = FALSE, updated_at = NOW() WHERE user_id = ?`,
                         [sub.user_id]
@@ -90,14 +101,35 @@ async function processAutoRenew(): Promise<void> {
                     [newExpiry, sub.user_id]
                 );
 
-                // Tạo payment_order ghi lại lịch sử gia hạn đúng gói đó
+                // Tạo payment_order ghi lại lịch sử gia hạn + tiêu thụ Voucher tốt nhất (nếu có)
                 const { v4: uuidv4 } = await import('uuid');
                 const orderId = uuidv4();
+                if (bestVoucher) {
+                    await markUserVoucherUsed(conn, bestVoucher.id, orderId);
+                }
+
+                const renewMetadata = JSON.stringify({
+                    autoRenew: true,
+                    ...(bestVoucher
+                        ? {
+                              voucherId: bestVoucher.id,
+                              voucherName: bestVoucher.itemName,
+                              voucherPercent: bestVoucher.discountPercent,
+                              discountVnd: discounted.discountVnd,
+                              originalPriceVnd: originalPrice,
+                          }
+                        : {}),
+                });
+
                 await conn.execute(
-                    `INSERT INTO payment_orders (id, user_id, package_id, amount_vnd, gateway, status, gateway_txn_id)
-                     VALUES (?, ?, ?, ?, 'WALLET', 'SUCCESS', ?)`,
-                    [orderId, sub.user_id, sub.package_id, price, `RENEW_${orderId.slice(0, 8).toUpperCase()}`]
+                    `INSERT INTO payment_orders (id, user_id, package_id, amount_vnd, gateway, status, gateway_txn_id, metadata)
+                     VALUES (?, ?, ?, ?, 'WALLET', 'SUCCESS', ?, ?)`,
+                    [orderId, sub.user_id, sub.package_id, price, `RENEW_${orderId.slice(0, 8).toUpperCase()}`, renewMetadata]
                 );
+
+                const renewNotifBody = bestVoucher
+                    ? `Gói ${sub.package_name} của bạn đã được tự động gia hạn đến ngày ${newExpiry.toLocaleDateString('vi-VN')}. Hệ thống đã tự động áp dụng Voucher giảm ${bestVoucher.discountPercent}% (tiết kiệm ${discounted.discountVnd.toLocaleString('vi-VN')}đ)! Số tiền đã trừ: ${price.toLocaleString('vi-VN')}đ.`
+                    : `Gói ${sub.package_name} của bạn đã được tự động gia hạn thành công đến ngày ${newExpiry.toLocaleDateString('vi-VN')}. Số tiền đã trừ: ${price.toLocaleString('vi-VN')}đ.`;
 
                 // Thông báo gia hạn thành công
                 await conn.execute(
@@ -107,7 +139,7 @@ async function processAutoRenew(): Promise<void> {
                         uuidv4(),
                         sub.user_id,
                         'Gói hội viên đã được gia hạn',
-                        `Gói ${sub.package_name} của bạn đã được tự động gia hạn thành công đến ngày ${newExpiry.toLocaleDateString('vi-VN')}. Số tiền đã trừ: ${price.toLocaleString('vi-VN')}đ.`,
+                        renewNotifBody,
                     ]
                 );
 
@@ -194,7 +226,11 @@ async function cleanupExpiredSales(): Promise<void> {
         ) as any;
 
         if (result.affectedRows > 0) {
-            console.log(`[Subscription Cron] 🧹 Da don dep ${result.affectedRows} goi khuyen mai het han trong DB.`);
+            console.log(`[Subscription Cron] Da don dep ${result.affectedRows} goi khuyen mai het han trong DB.`);
+        }
+        const expiredVouchers = await expireStaleUserVouchers(pool);
+        if (expiredVouchers > 0) {
+            console.log(`[Subscription Cron] Da danh dau ${expiredVouchers} Voucher het han.`);
         }
     } catch (err) {
         console.error('[Subscription Cron] Loi don dep khuyen mai het han:', err);

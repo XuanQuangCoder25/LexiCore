@@ -42,6 +42,15 @@ import {
 // Types
 // ============================================================
 
+interface AdminGiftItemOption {
+  id: string;
+  name: string;
+  type: string;
+  discount_percent?: number;
+  duration_days?: number;
+  is_active?: boolean | number;
+}
+
 interface RewardCampaign {
   id: string;
   name: string;
@@ -139,6 +148,7 @@ export function AdminMarketingView() {
 
   // Tab 1: Reward Campaigns
   const [rewards, setRewards] = useState<RewardCampaign[]>([]);
+  const [giftItems, setGiftItems] = useState<AdminGiftItemOption[]>([]);
   const [loadingRewards, setLoadingRewards] = useState(false);
   const [openRewardDialog, setOpenRewardDialog] = useState(false);
   const [rewardForm, setRewardForm] = useState({
@@ -237,9 +247,18 @@ export function AdminMarketingView() {
   const fetchRewards = useCallback(async () => {
     setLoadingRewards(true);
     try {
-      const res = await fetch("/api/admin/campaigns/reward", { credentials: "include" });
-      const json = await res.json();
+      const [resRewards, resItems] = await Promise.all([
+        fetch("/api/admin/campaigns/reward", { credentials: "include" }),
+        fetch("/api/admin/gamification/items", { credentials: "include" }),
+      ]);
+      const json = await resRewards.json();
       if (json.success) setRewards(json.data || []);
+      const itemsJson = resItems.ok ? await resItems.json() : null;
+      if (itemsJson?.success && Array.isArray(itemsJson.data)) {
+        setGiftItems(
+          itemsJson.data.filter((it: AdminGiftItemOption) => Boolean(it.is_active))
+        );
+      }
     } catch {
       toast.error("Không thể tải danh sách sự kiện quà tặng");
     } finally {
@@ -323,7 +342,16 @@ export function AdminMarketingView() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify(rewardForm),
+        body: JSON.stringify({
+          name: rewardForm.name,
+          description: rewardForm.description,
+          coinAmount: rewardForm.coin_amount,
+          diamondAmount: rewardForm.diamond_amount,
+          itemId: rewardForm.item_id || undefined,
+          fallbackCoin: rewardForm.fallback_coin,
+          startsAt: rewardForm.starts_at,
+          endsAt: rewardForm.ends_at,
+        }),
       });
       const json = await res.json();
       if (!json.success) throw new Error(json.message);
@@ -1381,6 +1409,39 @@ export function AdminMarketingView() {
                   onChange={(e) => setRewardForm({ ...rewardForm, diamond_amount: Number(e.target.value) })}
                 />
               </div>
+            </div>
+
+            <div>
+              <label className="font-semibold block mb-1">Tặng kèm Vật phẩm / Voucher (tuỳ chọn)</label>
+              <select
+                className="w-full p-2 rounded-md border bg-background text-xs sm:text-sm"
+                value={rewardForm.item_id}
+                onChange={(e) => setRewardForm({ ...rewardForm, item_id: e.target.value })}
+              >
+                <option value="">(Không tặng vật phẩm kèm theo)</option>
+                {giftItems.filter((it) => it.type === "SHOP_VOUCHER" || it.type === "PAYMENT_VOUCHER").length > 0 && (
+                  <optgroup label="Voucher giảm giá (có hạn sử dụng)">
+                    {giftItems
+                      .filter((it) => it.type === "SHOP_VOUCHER" || it.type === "PAYMENT_VOUCHER")
+                      .map((it) => (
+                        <option key={it.id} value={it.id}>
+                          [{it.type === "PAYMENT_VOUCHER" ? "Thanh toán VNĐ" : "Cửa hàng"} -{it.discount_percent || 10}% | HSD {it.duration_days || 14}d] {it.name}
+                        </option>
+                      ))}
+                  </optgroup>
+                )}
+                {giftItems.filter((it) => it.type !== "SHOP_VOUCHER" && it.type !== "PAYMENT_VOUCHER").length > 0 && (
+                  <optgroup label="Booster & Vật phẩm khác">
+                    {giftItems
+                      .filter((it) => it.type !== "SHOP_VOUCHER" && it.type !== "PAYMENT_VOUCHER")
+                      .map((it) => (
+                        <option key={it.id} value={it.id}>
+                          [{it.type}] {it.name}
+                        </option>
+                      ))}
+                  </optgroup>
+                )}
+              </select>
             </div>
 
             <div>
