@@ -357,13 +357,7 @@ export const createItem = async (req: Request, res: Response): Promise<void> => 
         id = uuidv4();
     }
 
-    const defaultVoucherImage =
-        type === 'PAYMENT_VOUCHER'
-            ? '/assets/items/item_payment_voucher.jpg'
-            : type === 'SHOP_VOUCHER'
-                ? '/assets/items/item_shop_voucher.jpg'
-                : null;
-    const resolvedImageUrl = image_url || defaultVoucherImage;
+    const resolvedImageUrl = image_url || null;
 
     if (voucherReady) {
         const safeDiscount = isVoucher ? normalizeDiscountPercent(discount_percent) : 0;

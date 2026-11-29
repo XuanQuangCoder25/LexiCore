@@ -24,6 +24,9 @@ export interface ItemTypeMeta {
   hint?: string;
 }
 
+export const ITEM_TYPE_BADGE_CLASS =
+  "inline-block text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full border whitespace-nowrap";
+
 export const STORE_FILTER_CATEGORIES: { value: ItemCategoryKey; label: string; adminLabel: string }[] = [
   { value: "all", label: "All Items", adminLabel: "Tất cả" },
   { value: "avatar", label: "Avatar", adminLabel: "Avatar" },

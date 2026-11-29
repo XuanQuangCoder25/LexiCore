@@ -79,7 +79,7 @@ CREATE TABLE IF NOT EXISTS user_vouchers (
     FOREIGN KEY (item_id) REFERENCES items (id) ON DELETE CASCADE
 );
 
--- 4. Khởi tạo bộ Voucher mẫu trong Cửa hàng (Admin có thể chỉnh giá, %, HSD hoặc bật/tắt trong Admin -> Kinh tế)
+-- 4. Khởi tạo bộ Voucher mẫu trong Cửa hàng (Admin có thể chỉnh giá, %, HSD, ảnh Cloudinary hoặc bật/tắt trong Admin -> Kinh tế)
 INSERT IGNORE INTO items (
     id, name, type, price, price_type, description, image_url, is_active, required_level, discount_percent, duration_days
 ) VALUES
@@ -89,8 +89,8 @@ INSERT IGNORE INTO items (
         'SHOP_VOUCHER',
         120,
         'COIN',
-        'Giảm 10% giá Coin hoặc Kim cương khi mua Avatar, Ảnh bìa hoặc Booster trong Store. Có hiệu lực 14 ngày kể từ lúc nhận.',
-        '/assets/items/item_shop_voucher.jpg',
+        'Giảm 10% giá Coin hoặc Kim cương khi mua vật phẩm trong Store (trừ Voucher & Rương).',
+        NULL,
         TRUE,
         1,
         10,
@@ -102,8 +102,8 @@ INSERT IGNORE INTO items (
         'SHOP_VOUCHER',
         260,
         'COIN',
-        'Giảm 20% giá Coin hoặc Kim cương khi mua vật phẩm trong Store. Có hiệu lực 14 ngày kể từ lúc nhận.',
-        '/assets/items/item_shop_voucher.jpg',
+        'Giảm 20% giá Coin hoặc Kim cương khi mua vật phẩm trong Store (trừ Voucher & Rương).',
+        NULL,
         TRUE,
         1,
         20,
@@ -115,8 +115,8 @@ INSERT IGNORE INTO items (
         'SHOP_VOUCHER',
         15,
         'DIAMOND',
-        'Ưu đãi đặc biệt: Giảm 30% giá Coin hoặc Kim cương cho 1 lượt mua vật phẩm trong Store. Có hiệu lực 7 ngày kể từ lúc nhận.',
-        '/assets/items/item_shop_voucher.jpg',
+        'Giảm 30% giá Coin hoặc Kim cương cho 1 lượt mua vật phẩm trong Store.',
+        NULL,
         TRUE,
         1,
         30,
@@ -128,8 +128,8 @@ INSERT IGNORE INTO items (
         'PAYMENT_VOUCHER',
         25,
         'DIAMOND',
-        'Giảm 10% hóa đơn VNĐ khi đăng ký/nâng cấp gói Hội viên hoặc nạp gói Coin/Diamond (tự động áp dụng khi Auto-Renew). HSD 14 ngày.',
-        '/assets/items/item_payment_voucher.jpg',
+        'Giảm 10% đơn gói Hội viên hoặc gói nạp VNĐ (tự động áp dụng khi Auto-Renew).',
+        NULL,
         TRUE,
         1,
         10,
@@ -141,8 +141,8 @@ INSERT IGNORE INTO items (
         'PAYMENT_VOUCHER',
         55,
         'DIAMOND',
-        'Giảm 20% hóa đơn VNĐ khi đăng ký/nâng cấp gói Hội viên hoặc nạp gói Coin/Diamond (tự động áp dụng khi Auto-Renew). HSD 14 ngày.',
-        '/assets/items/item_payment_voucher.jpg',
+        'Giảm 20% đơn gói Hội viên hoặc gói nạp VNĐ (tự động áp dụng khi Auto-Renew).',
+        NULL,
         TRUE,
         1,
         20,
@@ -154,10 +154,18 @@ INSERT IGNORE INTO items (
         'PAYMENT_VOUCHER',
         90,
         'DIAMOND',
-        'Voucher cực hiếm: Giảm 30% giá trị đơn hàng gói Hội viên hoặc gói nạp VNĐ (tự động áp dụng khi Auto-Renew). HSD 7 ngày.',
-        '/assets/items/item_payment_voucher.jpg',
+        'Voucher hiếm: Giảm 30% đơn gói Hội viên hoặc gói nạp VNĐ (tự áp dụng khi Auto-Renew).',
+        NULL,
         TRUE,
         1,
         30,
         7
     );
+
+-- Dọn đường dẫn ảnh local cũ nếu đã dời ảnh lên Cloudinary (không ảnh hưởng URL Cloudinary https://)
+UPDATE items
+SET image_url = NULL
+WHERE image_url IN (
+    '/assets/items/item_shop_voucher.jpg',
+    '/assets/items/item_payment_voucher.jpg'
+);

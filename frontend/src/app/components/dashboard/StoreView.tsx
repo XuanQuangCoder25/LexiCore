@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Tabs, TabsContent } from "../ui/tabs";
 import { SegmentedTabBar, UnderlineTabBar } from "../ui/segmented-tabs";
 import { Separator } from "../ui/separator";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import {
   CircleDollarSign,
   Gem,
@@ -22,7 +23,7 @@ import {
   Clock,
   Ticket,
 } from "lucide-react";
-import { optimizeImageUrl } from "../../services/arena-service";
+import { ItemThumbnail, ItemTypeBadge } from "../shared/ItemVisual";
 import { StoreShimmerGrid } from "./store/StoreEffects";
 import {
   STORE_FILTER_CATEGORIES,
@@ -427,7 +428,6 @@ export function StoreView({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {filteredStore.map((item, idx) => {
                 const meta = getTypeMeta(item.type);
-                const Icon = meta.icon;
                 const isPermanent = PERMANENT_ITEM_TYPES.has(item.type);
                 const isVoucherItem = VOUCHER_TYPES.has(item.type);
                 const owned = item.is_owned || item.is_owned === 1 || ownedItemIds.has(item.id);
@@ -448,6 +448,7 @@ export function StoreView({
                 const canOpenConfirm = canAfford || canAffordWithVoucher;
                 const reqLevel = Number(item.required_level || 1);
                 const meetsLevel = userLevel >= reqLevel;
+                const detailTooltipText = item.description || meta.hint || "";
 
                 return (
                   <motion.div
@@ -464,66 +465,88 @@ export function StoreView({
                   >
                     <Card className="relative h-full hover:shadow-lg transition-shadow duration-200">
                       <CardContent className="p-4 flex flex-col h-full">
-                        {/* Image container hoàn toàn thoáng, không đè chữ/badge lên ảnh */}
-                        <div
-                          className={`rounded-2xl bg-secondary/30 border flex items-center justify-center overflow-hidden shrink-0 mb-3 group mx-auto ${
-                            item.type === "COVER_PHOTO" ? "w-full aspect-video" : "aspect-square w-40 max-w-[85%]"
-                          }`}
-                        >
-                          {item.image_url ? (
-                            <img
-                              src={optimizeImageUrl(item.image_url, {
-                                width: item.type === "COVER_PHOTO" ? 440 : 220,
-                                aspectRatio: item.type === "COVER_PHOTO" ? "16:9" : "1:1",
-                              })}
-                              alt={item.name}
-                              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+                        {/* Khung ảnh cố định chiều cao h-36 để đồng bộ mọi loại item trên cùng một hàng */}
+                        <div className="w-full h-36 flex items-center justify-center shrink-0 mb-3">
+                          <div
+                            className={`rounded-2xl bg-secondary/30 border flex items-center justify-center overflow-hidden group ${
+                              item.type === "COVER_PHOTO" ? "w-full h-full" : "aspect-square h-36 w-36"
+                            }`}
+                          >
+                            <ItemThumbnail
+                              imageUrl={item.image_url}
+                              name={item.name}
+                              type={item.type}
+                              width={item.type === "COVER_PHOTO" ? 440 : 220}
+                              imgClassName="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+                              fallbackIconClassName="h-10 w-10 text-muted-foreground/30"
                             />
-                          ) : (
-                            <Icon className="h-10 w-10 text-muted-foreground/30" />
-                          )}
+                          </div>
                         </div>
 
-                        {/* Text details + Pill phân loại đặt dưới ảnh */}
-                        <div className="text-center flex-1 flex flex-col items-center">
-                          <div className="flex flex-wrap items-center justify-center gap-1.5 mb-1.5">
-                            <span className={`inline-block text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full border ${meta.badgeClass}`}>
-                              {meta.label}
-                            </span>
-                            {isVoucherItem && Number(item.discount_percent || 0) > 0 && (
-                              <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
-                                -{item.discount_percent}%
-                              </span>
-                            )}
-                            {!isPermanent && ownedQty > 0 && (
-                              <span className="inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-muted text-muted-foreground border">
-                                Đang có: {ownedQty}
-                              </span>
-                            )}
-                            {isMysteryBox && item.is_weekend && (
-                              <span className="inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
-                                Rate hiếm Cuối tuần
-                              </span>
-                            )}
-                          </div>
-                          <p className="font-semibold leading-tight">{item.name}</p>
-                          <p className="text-xs text-muted-foreground mt-1">{item.description}</p>
-                          {isVoucherItem && (
-                            <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400 mt-1.5">
-                              <Clock className="w-3 h-3 shrink-0" />
-                              HSD: {item.duration_days || 14} ngày sau khi nhận
-                            </p>
+                        {/* Pill + Tên + 1 dòng phụ cố định chiều cao; hover hiện mô tả chi tiết */}
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <div className="text-center flex-1 flex flex-col items-center justify-start min-w-0 w-full cursor-default">
+                              <div className="h-6 flex items-center justify-center gap-1.5 mb-1.5 w-full overflow-hidden">
+                                <ItemTypeBadge type={item.type} />
+                                {isVoucherItem && Number(item.discount_percent || 0) > 0 ? (
+                                  <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 whitespace-nowrap">
+                                    -{item.discount_percent}%
+                                  </span>
+                                ) : isMysteryBox && item.is_weekend ? (
+                                  <span className="inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 whitespace-nowrap">
+                                    Cuối tuần
+                                  </span>
+                                ) : !isPermanent && ownedQty > 0 ? (
+                                  <span className="inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-muted text-muted-foreground border whitespace-nowrap">
+                                    Đang có: {ownedQty}
+                                  </span>
+                                ) : null}
+                              </div>
+
+                              <p className="font-semibold leading-tight truncate w-full px-1">
+                                {item.name}
+                              </p>
+
+                              <div className="h-5 mt-1 w-full flex items-center justify-center px-1">
+                                {reqLevel > 1 ? (
+                                  <p
+                                    className={`text-[11px] font-semibold truncate ${
+                                      meetsLevel ? "text-muted-foreground" : "text-amber-600 dark:text-amber-400"
+                                    }`}
+                                  >
+                                    Yêu cầu cấp {reqLevel}
+                                  </p>
+                                ) : isVoucherItem ? (
+                                  <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400 truncate">
+                                    <Clock className="w-3 h-3 shrink-0" />
+                                    HSD: {item.duration_days || 14} ngày
+                                  </p>
+                                ) : (
+                                  <p className="text-xs text-muted-foreground truncate w-full">
+                                    {detailTooltipText || "\u00A0"}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          </TooltipTrigger>
+                          {(detailTooltipText || isVoucherItem || reqLevel > 1) && (
+                            <TooltipContent side="top" className="max-w-[260px] text-center space-y-1 p-2.5">
+                              <p className="font-semibold">{item.name}</p>
+                              {detailTooltipText && (
+                                <p className="text-xs opacity-90 leading-relaxed">{detailTooltipText}</p>
+                              )}
+                              {isVoucherItem && (
+                                <p className="text-[11px] font-medium text-amber-300">
+                                  Hạn sử dụng: {item.duration_days || 14} ngày sau khi nhận
+                                </p>
+                              )}
+                              {reqLevel > 1 && (
+                                <p className="text-[11px] opacity-85">Yêu cầu đạt Cấp {reqLevel}</p>
+                              )}
+                            </TooltipContent>
                           )}
-                          {reqLevel > 1 && (
-                            <p
-                              className={`text-[11px] font-semibold mt-1.5 ${
-                                meetsLevel ? "text-muted-foreground" : "text-amber-600 dark:text-amber-400"
-                              }`}
-                            >
-                              Yêu cầu cấp {reqLevel}
-                            </p>
-                          )}
-                        </div>
+                        </Tooltip>
 
                         {/* Footer: Chỉ hiển thị 1 loại tiền tệ (Coin hoặc Kim cương) */}
                         <div className="flex items-center justify-between mt-4 pt-3 border-t">
@@ -610,7 +633,6 @@ export function StoreView({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredInventory.map((item, idx) => {
                 const meta = getTypeMeta(item.type);
-                const Icon = meta.icon;
                 const isEquipped =
                   (item.type === "AVATAR" && item.image_url === equippedAvatar) ||
                   (item.type === "COVER_PHOTO" && item.image_url === equippedCover);
@@ -620,6 +642,11 @@ export function StoreView({
                 const isBoosterActive = isToggleBooster && Boolean(item.is_active);
                 const isStreakRestore = item.type === "STREAK_RESTORE";
                 const isBusy = usingItemId === item.id;
+                const inventoryTooltipText = isStreakRestore
+                  ? streakInfo?.canRestore
+                    ? `Có thể khôi phục chuỗi ${streakInfo.restorableStreak} ngày thành ${streakInfo.projectedRestoredStreak} ngày (còn ${formatRestoreCountdown(streakInfo.restoreExpiresAt)}).`
+                    : `${meta.hint} Hiện chưa có chuỗi bị đứt cần khôi phục.`
+                  : (item.description || meta.hint || "");
 
                 return (
                   <motion.div
@@ -628,6 +655,7 @@ export function StoreView({
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.22, delay: Math.min(idx * 0.04, 0.35) }}
                     whileHover={{ y: -3 }}
+                    className="h-full"
                   >
                     <Card
                       className={`transition-shadow duration-200 hover:shadow-md h-full ${
@@ -638,151 +666,151 @@ export function StoreView({
                             : ""
                       }`}
                     >
-                      <CardContent className="p-4 flex flex-col justify-between gap-3 h-full">
-                        <div className="flex items-center gap-3.5">
-                          <div
-                            className={`rounded-lg bg-secondary/30 border flex items-center justify-center shrink-0 overflow-hidden ${
-                              item.type === "COVER_PHOTO" ? "aspect-video h-14" : "aspect-square h-14"
-                            }`}
-                          >
-                            {item.image_url ? (
-                              <img
-                                src={optimizeImageUrl(item.image_url, {
-                                  width: item.type === "COVER_PHOTO" ? 220 : 120,
-                                  aspectRatio: item.type === "COVER_PHOTO" ? "16:9" : "1:1",
-                                })}
-                                alt={item.name}
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              <Icon className="h-6 w-6 text-muted-foreground/50" />
-                            )}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex flex-wrap items-center gap-1 mb-1">
-                              <span className={`inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded border ${meta.badgeClass}`}>
-                                {meta.label}
-                              </span>
-                              {isVoucher && Number(item.discount_percent || 0) > 0 && (
-                                <span className="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
-                                  -{item.discount_percent}%
-                                </span>
-                              )}
-                            </div>
-                            <p className="font-medium truncate leading-tight">{item.name}</p>
-                            {isVoucher && voucherExpiry ? (
-                              <p
-                                className={`inline-flex items-center gap-1 text-[11px] font-semibold mt-0.5 ${
-                                  voucherExpiry.isUrgent
-                                    ? "text-amber-600 dark:text-amber-400"
-                                    : "text-emerald-600 dark:text-emerald-400"
-                                }`}
-                              >
-                                <Clock className="w-3 h-3 shrink-0" />
-                                {voucherExpiry.countdown}
-                                {voucherExpiry.dateStr ? ` (HSD: ${voucherExpiry.dateStr})` : ""}
-                              </p>
-                            ) : (
-                              <p className="text-xs text-muted-foreground mt-0.5">Số lượng: {item.quantity}</p>
-                            )}
-                          </div>
-                          <div className="shrink-0 ml-auto pl-1">
-                            {(item.type === "AVATAR" || item.type === "COVER_PHOTO") &&
-                              (isEquipped ? (
-                                <Button variant="secondary" size="sm" disabled className="h-8 rounded-full px-3.5 text-xs font-semibold">
-                                  Đang dùng
-                                </Button>
-                              ) : (
-                                <Button
-                                  size="sm"
-                                  className="h-8 rounded-full px-4 text-xs bg-emerald-500 hover:bg-emerald-600 text-white font-semibold shadow-sm"
-                                  onClick={() => handleEquip(item)}
-                                >
-                                  Trang bị
-                                </Button>
-                              ))}
-
-                            {isVoucher && (
-                              <Button
-                                size="sm"
-                                className={`h-8 rounded-full px-3.5 text-xs font-semibold text-white ${
-                                  item.type === "PAYMENT_VOUCHER"
-                                    ? "bg-violet-600 hover:bg-violet-700"
-                                    : "bg-emerald-600 hover:bg-emerald-700"
-                                }`}
-                                onClick={() => {
-                                  if (item.type === "PAYMENT_VOUCHER") {
-                                    window.dispatchEvent(new CustomEvent("navigate-tab", { detail: { tab: "subscription" } }));
-                                  } else {
-                                    setActiveMainTab("store");
-                                    setActiveCategory("all");
-                                  }
-                                }}
-                              >
-                                Dùng ngay
-                              </Button>
-                            )}
-
-                            {isToggleBooster && (
-                              <Button
-                                size="sm"
-                                variant={isBoosterActive ? "default" : "outline"}
-                                disabled={isBusy}
-                                onClick={() => handleUseOrToggleItem(item)}
-                                className={`h-8 rounded-full px-3.5 text-xs font-semibold gap-1.5 ${
-                                  isBoosterActive
-                                    ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                                    : ""
-                                }`}
-                              >
-                                {isBusy ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                ) : (
-                                  <Power className="h-3.5 w-3.5" />
-                                )}
-                                {isBoosterActive ? "Đang bật" : "Kích hoạt"}
-                              </Button>
-                            )}
-
-                            {isStreakRestore && (
-                              <Button
-                                size="sm"
-                                disabled={isBusy || !streakInfo?.canRestore}
-                                onClick={() => handleUseOrToggleItem(item)}
-                                title={
-                                  streakInfo?.canRestore
-                                    ? `Khôi phục thành ${streakInfo.projectedRestoredStreak} ngày`
-                                    : "Chưa có chuỗi bị đứt trong hạn 48 giờ"
-                                }
-                                className="h-8 rounded-full px-3.5 text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white gap-1.5"
-                              >
-                                {isBusy ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                ) : (
-                                  <RotateCcw className="h-3.5 w-3.5" />
-                                )}
-                                Sử dụng
-                              </Button>
-                            )}
-                          </div>
+                      <CardContent className="p-4 flex items-center gap-3.5 h-full">
+                        <div
+                          className={`rounded-lg bg-secondary/30 border flex items-center justify-center shrink-0 overflow-hidden ${
+                            item.type === "COVER_PHOTO" ? "aspect-video h-14" : "aspect-square h-14"
+                          }`}
+                        >
+                          <ItemThumbnail
+                            imageUrl={item.image_url}
+                            name={item.name}
+                            type={item.type}
+                            width={item.type === "COVER_PHOTO" ? 220 : 120}
+                            imgClassName="w-full h-full object-cover"
+                            fallbackIconClassName="h-6 w-6 text-muted-foreground/50"
+                          />
                         </div>
-                        {isStreakRestore ? (
-                          streakInfo?.canRestore ? (
-                            <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400 border-t pt-2">
-                              Đang trong hạn 48h: Có thể khôi phục chuỗi {streakInfo.restorableStreak} ngày thành{" "}
-                              <span className="font-bold">{streakInfo.projectedRestoredStreak} ngày</span> (còn{" "}
-                              {formatRestoreCountdown(streakInfo.restoreExpiresAt)}).
-                            </p>
-                          ) : (
-                            <p className="text-[11px] text-muted-foreground border-t pt-2">
-                              {meta.hint} Hiện chưa có chuỗi bị đứt cần khôi phục.
-                            </p>
-                          )
-                        ) : (
-                          meta.hint && (
-                            <p className="text-[11px] text-muted-foreground border-t pt-2">{meta.hint}</p>
-                          )
-                        )}
+
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <div className="flex-1 min-w-0 cursor-default">
+                              <div className="flex items-center gap-1.5 mb-1 overflow-hidden">
+                                <ItemTypeBadge type={item.type} />
+                                {isVoucher && Number(item.discount_percent || 0) > 0 && (
+                                  <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 whitespace-nowrap">
+                                    -{item.discount_percent}%
+                                  </span>
+                                )}
+                              </div>
+                              <p className="font-semibold text-sm truncate leading-tight">{item.name}</p>
+                              <div className="h-4 mt-0.5 flex items-center">
+                                {isVoucher && voucherExpiry ? (
+                                  <p
+                                    className={`inline-flex items-center gap-1 text-[11px] font-semibold truncate ${
+                                      voucherExpiry.isUrgent
+                                        ? "text-amber-600 dark:text-amber-400"
+                                        : "text-emerald-600 dark:text-emerald-400"
+                                    }`}
+                                  >
+                                    <Clock className="w-3 h-3 shrink-0" />
+                                    {voucherExpiry.countdown}
+                                    {voucherExpiry.dateStr ? ` (${voucherExpiry.dateStr})` : ""}
+                                  </p>
+                                ) : isStreakRestore && streakInfo?.canRestore ? (
+                                  <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 truncate">
+                                    Khôi phục +{streakInfo.projectedRestoredStreak} ngày ({formatRestoreCountdown(streakInfo.restoreExpiresAt)})
+                                  </p>
+                                ) : (
+                                  <p className="text-xs text-muted-foreground truncate">Số lượng: {item.quantity}</p>
+                                )}
+                              </div>
+                            </div>
+                          </TooltipTrigger>
+                          {(inventoryTooltipText || isVoucher) && (
+                            <TooltipContent side="top" className="max-w-[260px] space-y-1 p-2.5">
+                              <p className="font-semibold">{item.name}</p>
+                              {inventoryTooltipText && (
+                                <p className="text-xs opacity-90 leading-relaxed">{inventoryTooltipText}</p>
+                              )}
+                              {isVoucher && voucherExpiry?.dateStr && (
+                                <p className="text-[11px] font-medium text-amber-300">
+                                  Hạn sử dụng: {voucherExpiry.dateStr} ({voucherExpiry.countdown})
+                                </p>
+                              )}
+                            </TooltipContent>
+                          )}
+                        </Tooltip>
+
+                        <div className="shrink-0 ml-auto pl-1">
+                          {(item.type === "AVATAR" || item.type === "COVER_PHOTO") &&
+                            (isEquipped ? (
+                              <Button variant="secondary" size="sm" disabled className="h-8 rounded-full px-3.5 text-xs font-semibold">
+                                Đang dùng
+                              </Button>
+                            ) : (
+                              <Button
+                                size="sm"
+                                className="h-8 rounded-full px-4 text-xs bg-emerald-500 hover:bg-emerald-600 text-white font-semibold shadow-sm"
+                                onClick={() => handleEquip(item)}
+                              >
+                                Trang bị
+                              </Button>
+                            ))}
+
+                          {isVoucher && (
+                            <Button
+                              size="sm"
+                              className={`h-8 rounded-full px-3.5 text-xs font-semibold text-white ${
+                                item.type === "PAYMENT_VOUCHER"
+                                  ? "bg-violet-600 hover:bg-violet-700"
+                                  : "bg-emerald-600 hover:bg-emerald-700"
+                              }`}
+                              onClick={() => {
+                                if (item.type === "PAYMENT_VOUCHER") {
+                                  window.dispatchEvent(new CustomEvent("navigate-tab", { detail: { tab: "subscription" } }));
+                                } else {
+                                  setActiveMainTab("store");
+                                  setActiveCategory("all");
+                                }
+                              }}
+                            >
+                              Dùng ngay
+                            </Button>
+                          )}
+
+                          {isToggleBooster && (
+                            <Button
+                              size="sm"
+                              variant={isBoosterActive ? "default" : "outline"}
+                              disabled={isBusy}
+                              onClick={() => handleUseOrToggleItem(item)}
+                              className={`h-8 rounded-full px-3.5 text-xs font-semibold gap-1.5 ${
+                                isBoosterActive
+                                  ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                                  : ""
+                              }`}
+                            >
+                              {isBusy ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Power className="h-3.5 w-3.5" />
+                              )}
+                              {isBoosterActive ? "Đang bật" : "Kích hoạt"}
+                            </Button>
+                          )}
+
+                          {isStreakRestore && (
+                            <Button
+                              size="sm"
+                              disabled={isBusy || !streakInfo?.canRestore}
+                              onClick={() => handleUseOrToggleItem(item)}
+                              title={
+                                streakInfo?.canRestore
+                                  ? `Khôi phục thành ${streakInfo.projectedRestoredStreak} ngày`
+                                  : "Chưa có chuỗi bị đứt trong hạn 48 giờ"
+                              }
+                              className="h-8 rounded-full px-3.5 text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white gap-1.5"
+                            >
+                              {isBusy ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <RotateCcw className="h-3.5 w-3.5" />
+                              )}
+                              Sử dụng
+                            </Button>
+                          )}
+                        </div>
                       </CardContent>
                     </Card>
                   </motion.div>
@@ -809,8 +837,6 @@ export function StoreView({
           {confirmItem && (() => {
             const isDiamond = String(confirmItem.price_type || "COIN").toUpperCase() === "DIAMOND";
             const currentBal = isDiamond ? diamondBalance : balance;
-            const meta = getTypeMeta(confirmItem.type);
-            const Icon = meta.icon;
             const isVoucherEligible =
               confirmItem.type !== "MYSTERY_BOX" &&
               !VOUCHER_TYPES.has(confirmItem.type) &&
@@ -836,24 +862,18 @@ export function StoreView({
                           : "w-24 h-24 rounded-2xl"
                     }`}
                   >
-                    {confirmItem.image_url ? (
-                      <img
-                        src={optimizeImageUrl(confirmItem.image_url, {
-                          width: confirmItem.type === "COVER_PHOTO" ? 640 : 400,
-                          aspectRatio: confirmItem.type === "COVER_PHOTO" ? "16:9" : "1:1",
-                        })}
-                        alt={confirmItem.name}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <Icon className="h-10 w-10 text-muted-foreground" />
-                    )}
+                    <ItemThumbnail
+                      imageUrl={confirmItem.image_url}
+                      name={confirmItem.name}
+                      type={confirmItem.type}
+                      width={confirmItem.type === "COVER_PHOTO" ? 640 : 400}
+                      imgClassName="w-full h-full object-cover"
+                      fallbackIconClassName="h-10 w-10 text-muted-foreground/40"
+                    />
                   </div>
 
                   <div className="text-center space-y-1">
-                    <span className={`inline-block text-[11px] font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${meta.badgeClass}`}>
-                      {meta.label}
-                    </span>
+                    <ItemTypeBadge type={confirmItem.type} />
                     <p className="font-bold text-lg leading-snug">{confirmItem.name}</p>
                     <p className="text-xs text-muted-foreground max-w-xs mx-auto">{confirmItem.description}</p>
                     {VOUCHER_TYPES.has(confirmItem.type) && (
@@ -997,7 +1017,6 @@ export function StoreView({
           </DialogHeader>
           {mysteryReward && (() => {
             const meta = getTypeMeta(mysteryReward.type);
-            const Icon = meta.icon;
             const isRare = mysteryReward.rarity === "RARE";
             const isVoucherReward = VOUCHER_TYPES.has(mysteryReward.type);
             return (
@@ -1014,15 +1033,15 @@ export function StoreView({
                       : "border-primary/30 bg-muted/40"
                   }`}
                 >
-                  {mysteryReward.image_url ? (
-                    <img
-                      src={optimizeImageUrl(mysteryReward.image_url, { width: 256, aspectRatio: "1:1" })}
-                      alt={mysteryReward.name}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <Icon className={`h-12 w-12 ${isRare ? "text-amber-500" : "text-primary"}`} />
-                  )}
+                  <ItemThumbnail
+                    imageUrl={mysteryReward.image_url}
+                    name={mysteryReward.name}
+                    type={mysteryReward.type}
+                    width={256}
+                    aspectRatio="1:1"
+                    imgClassName="w-full h-full object-cover"
+                    fallbackIconClassName={`h-12 w-12 ${isRare ? "text-amber-500" : "text-primary"}`}
+                  />
                 </div>
 
                 <div className="space-y-1.5">

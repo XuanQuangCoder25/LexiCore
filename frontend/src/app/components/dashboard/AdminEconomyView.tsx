@@ -36,6 +36,7 @@ import {
   Plus,
 } from "lucide-react";
 import { optimizeImageUrl } from "../../services/arena-service";
+import { ItemThumbnail, ItemTypeBadge } from "../shared/ItemVisual";
 import {
   ITEM_TYPE_META,
   STORE_FILTER_CATEGORIES,
@@ -772,11 +773,6 @@ export function AdminView() {
     ? <Badge variant="outline" className="text-emerald-500 border-emerald-500 bg-emerald-500/10">Đang bán</Badge>
     : <Badge variant="outline" className="text-destructive border-destructive bg-destructive/10">Ngưng bán</Badge>;
 
-  const getTypeIcon = (type: string) => {
-    const Icon = getItemTypeMeta(type).icon ?? Store;
-    return <Icon className="w-4 h-4" />;
-  };
-
   const filteredItems = itemFilterTab === "all"
     ? items
     : items.filter((item) => getItemTypeMeta(item.type).category === itemFilterTab);
@@ -925,39 +921,31 @@ export function AdminView() {
                 </TableHeader>
                 <TableBody>
                   {filteredItems.map((item) => {
-                    const typeMeta = getItemTypeMeta(item.type);
                     const isCover = item.type === "COVER_PHOTO";
                     const isAvatar = item.type === "AVATAR";
                     return (
                     <TableRow key={item.id} className="hover:bg-muted/50 transition-colors">
                       <TableCell className="font-medium pl-6 py-3">
                         <div className="flex items-center gap-3.5">
-                          {item.image_url ? (
-                            <div
-                              className={`h-14 shrink-0 overflow-hidden border shadow-xs ${
-                                isCover
-                                  ? "w-24 rounded-lg bg-muted"
-                                  : isAvatar
-                                    ? "w-14 rounded-full bg-muted"
-                                    : "w-14 rounded-xl bg-muted/40 p-1"
-                              }`}
-                            >
-                              <img
-                                src={optimizeImageUrl(item.image_url, {
-                                  width: isCover ? 220 : 140,
-                                  aspectRatio: isCover ? "16:9" : "1:1",
-                                })}
-                                alt={item.name}
-                                className={`w-full h-full ${isCover || isAvatar ? "object-cover" : "object-contain"}`}
-                              />
-                            </div>
-                          ) : (
-                            <div
-                              className={`h-14 ${isCover ? "w-24 rounded-lg" : isAvatar ? "w-14 rounded-full" : "w-14 rounded-xl"} border flex items-center justify-center shrink-0 ${typeMeta.badgeClass}`}
-                            >
-                              {getTypeIcon(item.type)}
-                            </div>
-                          )}
+                          <div
+                            className={`h-14 shrink-0 overflow-hidden border shadow-xs flex items-center justify-center ${
+                              isCover
+                                ? "w-24 rounded-lg bg-muted/40"
+                                : isAvatar
+                                  ? "w-14 rounded-full bg-muted/40"
+                                  : "w-14 rounded-xl bg-muted/40"
+                            }`}
+                          >
+                            <ItemThumbnail
+                              imageUrl={item.image_url}
+                              name={item.name}
+                              type={item.type}
+                              width={isCover ? 220 : 140}
+                              imgClassName={`w-full h-full ${isCover || isAvatar ? "object-cover" : "object-contain p-1"}`}
+                              fallbackIconClassName="w-5 h-5"
+                              useTintedFallback
+                            />
+                          </div>
                           <div>
                             <p className="font-semibold text-sm text-foreground">{item.name}</p>
                             {(item.type === "SHOP_VOUCHER" || item.type === "PAYMENT_VOUCHER") && (
@@ -970,11 +958,7 @@ export function AdminView() {
                         </div>
                       </TableCell>
                       <TableCell className="py-3">
-                        <span
-                          className={`inline-block text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full border ${typeMeta.badgeClass}`}
-                        >
-                          {typeMeta.adminLabel}
-                        </span>
+                        <ItemTypeBadge type={item.type} admin />
                       </TableCell>
                       <TableCell className="font-semibold py-3">
                         <span className="inline-flex items-center gap-1.5 tabular-nums">
@@ -1375,8 +1359,6 @@ export function AdminView() {
               {/* Image preview adapting accurately to item type */}
               {(() => {
                 const previewType = String(editFields.type ?? selectedItem.type ?? "AVATAR");
-                const typeMeta = getItemTypeMeta(previewType);
-                const PreviewIcon = typeMeta.icon;
                 const isCover = previewType === "COVER_PHOTO";
                 const isAvatar = previewType === "AVATAR";
 
@@ -1384,20 +1366,16 @@ export function AdminView() {
                   return (
                     <div className="space-y-1.5">
                       <div className="aspect-video w-full overflow-hidden rounded-xl border bg-muted shadow-sm flex items-center justify-center">
-                        {editFields.image_url ? (
-                          <img
-                            src={optimizeImageUrl(editFields.image_url, {
-                              width: 520,
-                              aspectRatio: "16:9",
-                            })}
-                            alt={selectedItem.name}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className={`w-14 h-14 rounded-2xl border flex items-center justify-center ${typeMeta.badgeClass}`}>
-                            <PreviewIcon className="w-7 h-7" />
-                          </div>
-                        )}
+                        <ItemThumbnail
+                          imageUrl={editFields.image_url}
+                          name={selectedItem.name}
+                          type={previewType}
+                          width={520}
+                          aspectRatio="16:9"
+                          imgClassName="w-full h-full object-cover"
+                          fallbackIconClassName="w-8 h-8"
+                          useTintedFallback
+                        />
                       </div>
                       <p className="text-[11px] text-center text-muted-foreground">Xem trước khung Ảnh bìa (16:9)</p>
                     </div>
@@ -1410,23 +1388,19 @@ export function AdminView() {
                       className={`overflow-hidden border flex items-center justify-center transition-all ${
                         isAvatar
                           ? "w-32 h-32 rounded-full border-4 border-background shadow-md ring-2 ring-sky-500/25 bg-muted"
-                          : "w-32 h-32 rounded-2xl bg-background shadow-sm p-2.5"
+                          : "w-32 h-32 rounded-2xl bg-background shadow-sm"
                       }`}
                     >
-                      {editFields.image_url ? (
-                        <img
-                          src={optimizeImageUrl(editFields.image_url, {
-                            width: 280,
-                            aspectRatio: "1:1",
-                          })}
-                          alt={selectedItem.name}
-                          className={`w-full h-full ${isAvatar ? "object-cover" : "object-contain"}`}
-                        />
-                      ) : (
-                        <div className={`w-16 h-16 rounded-2xl border flex items-center justify-center ${typeMeta.badgeClass}`}>
-                          <PreviewIcon className="w-8 h-8" />
-                        </div>
-                      )}
+                      <ItemThumbnail
+                        imageUrl={editFields.image_url}
+                        name={selectedItem.name}
+                        type={previewType}
+                        width={280}
+                        aspectRatio="1:1"
+                        imgClassName={`w-full h-full ${isAvatar ? "object-cover" : "object-contain p-2.5"}`}
+                        fallbackIconClassName="w-8 h-8"
+                        useTintedFallback
+                      />
                     </div>
                     <p className="text-[11px] text-muted-foreground">
                       {isAvatar ? "Xem trước khung Avatar (1:1)" : "Xem trước vật phẩm (1:1)"}
@@ -2381,16 +2355,9 @@ export function AdminView() {
                   onChange={e => {
                     const nextType = e.target.value;
                     const isNextVoucher = nextType === "SHOP_VOUCHER" || nextType === "PAYMENT_VOUCHER";
-                    const defaultUrl =
-                      nextType === "PAYMENT_VOUCHER"
-                        ? "/assets/items/item_payment_voucher.jpg"
-                        : nextType === "SHOP_VOUCHER"
-                          ? "/assets/items/item_shop_voucher.jpg"
-                          : "";
                     setEditFields(f => {
                       const prevImg = f.image_url || "";
-                      const isPrevDefault =
-                        !prevImg ||
+                      const isOldLocalVoucher =
                         prevImg === "/assets/items/item_shop_voucher.jpg" ||
                         prevImg === "/assets/items/item_payment_voucher.jpg";
                       return {
@@ -2402,7 +2369,7 @@ export function AdminView() {
                               duration_days: f.duration_days ?? 14,
                             }
                           : {}),
-                        ...(isPrevDefault ? { image_url: defaultUrl } : {}),
+                        ...(isOldLocalVoucher ? { image_url: "" } : {}),
                       };
                     });
                   }}
@@ -2515,20 +2482,19 @@ export function AdminView() {
             <div className="space-y-2">
               <label className="text-sm font-medium">Image URL</label>
               <div className="flex gap-3 items-start">
-                {editFields.image_url && (
-                  <div className={`rounded-lg border shrink-0 overflow-hidden bg-primary/5 shadow-xs transition-all ${
-                    editFields.type === 'COVER_PHOTO' ? 'w-36 h-20 aspect-video' : 'w-20 h-20 aspect-square'
-                  }`}>
-                    <img
-                      src={optimizeImageUrl(editFields.image_url, {
-                        width: editFields.type === 'COVER_PHOTO' ? 320 : 160,
-                        aspectRatio: editFields.type === 'COVER_PHOTO' ? '16:9' : '1:1'
-                      })}
-                      alt="Preview"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                )}
+                <div className={`rounded-lg border shrink-0 overflow-hidden bg-muted/40 shadow-xs flex items-center justify-center transition-all ${
+                  editFields.type === 'COVER_PHOTO' ? 'w-36 h-20 aspect-video' : 'w-20 h-20 aspect-square'
+                }`}>
+                  <ItemThumbnail
+                    imageUrl={editFields.image_url}
+                    name={editFields.name || "Preview"}
+                    type={editFields.type || "AVATAR"}
+                    width={editFields.type === 'COVER_PHOTO' ? 320 : 160}
+                    imgClassName="w-full h-full object-cover"
+                    fallbackIconClassName="w-7 h-7"
+                    useTintedFallback
+                  />
+                </div>
                 <div className="flex-1 space-y-2">
                   <input
                     className="w-full p-2 rounded-md border bg-background text-sm"
