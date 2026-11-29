@@ -1,4 +1,5 @@
 import React from "react";
+import { ArrowDown } from "lucide-react";
 import { Words } from "./Words";
 import styles from "./Ready.module.css";
 
@@ -59,12 +60,26 @@ export const Ready: React.FC<ReadyProps> = ({ cardUrl, onNavigate }) => {
           onNavigate("flashcards");
         }}
       >
-        <img
-          src="/icon-plus.svg"
-          alt=""
+        <svg
           className={styles.plusIcon}
+          viewBox="0 0 22 22"
+          fill="none"
           aria-hidden="true"
-        />
+        >
+          <circle
+            cx="11"
+            cy="11"
+            r="7.5"
+            stroke="currentColor"
+            strokeWidth="1.35"
+          />
+          <path
+            d="M11 7.6V14.4M7.6 11H14.4"
+            stroke="currentColor"
+            strokeWidth="1.35"
+            strokeLinecap="round"
+          />
+        </svg>
         <span className={styles.srsText}>SRS + AI</span>
       </a>
 
@@ -90,7 +105,8 @@ export const Ready: React.FC<ReadyProps> = ({ cardUrl, onNavigate }) => {
 
       {/* Scroll indicator */}
       <div className={styles.scrollMore} data-ready="scroll">
-        Scroll down for more ↓
+        <span>Scroll down for more</span>
+        <ArrowDown className={styles.scrollArrow} aria-hidden="true" />
       </div>
     </section>
   );

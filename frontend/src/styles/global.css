@@ -18,13 +18,13 @@
   box-sizing: border-box;
 }
 
-/* Scoped links and buttons inside landing page only */
-.lexicore-landing-scope a {
+/* Scoped links and buttons inside landing page only - zero-specificity :where() prevents overriding CSS module button colors */
+:where(.lexicore-landing-scope) a {
   color: inherit;
   text-decoration: none;
 }
 
-.lexicore-landing-scope button {
+:where(.lexicore-landing-scope) button {
   background: none;
   border: none;
   font: inherit;

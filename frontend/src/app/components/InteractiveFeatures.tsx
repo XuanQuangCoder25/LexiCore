@@ -23,7 +23,7 @@ const features = [
   {
     icon: Mic,
     title: "Speaking Practice",
-    description: "AI-powered pronunciation feedback and conversation practice with native speakers",
+    description: "Real-time pronunciation feedback and conversation practice with native speakers",
     color: "bg-green-500",
     bgColor: "bg-green-50",
     cta: "Start Speaking"

@@ -1,6 +1,5 @@
 import React, { useState, useRef, useCallback } from "react";
 import { Outlet, Link } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
 import styles from "./AuthLayout.module.css";
 
 export function AuthLayout() {
@@ -40,12 +39,6 @@ export function AuthLayout() {
 
   return (
     <div className={styles.authRoot}>
-      {/* ===== GLOBAL GLASS PILL BACK BUTTON ===== */}
-      <Link to="/" className={styles.backHomeBtn} title="Quay về Trang chủ LexiCore">
-        <ArrowLeft className={styles.backIcon} />
-        <span>Trang chủ</span>
-      </Link>
-
       {/* ===== LEFT COLUMN: 3D VISUAL SHOWCASE (DESKTOP ONLY) ===== */}
       <div
         className={styles.showcaseCol}
@@ -64,9 +57,21 @@ export function AuthLayout() {
           aria-hidden="true"
         />
 
-        {/* Top Branding */}
+        {/* Top Branding — Clickable Whale Logo + LEXICORE to return Home */}
         <div className={styles.showcaseBrand}>
-          <img src="/logo.svg" alt="LexiCore" className={styles.brandLogo} />
+          <Link
+            to="/"
+            className={styles.brandLink}
+            title="Về trang chủ"
+            aria-label="Về trang chủ LexiCore"
+          >
+            <img
+              src="/assets/logo_whale.png"
+              alt="LexiCore"
+              className={styles.brandLogo}
+            />
+            <span className={styles.brandText}>LEXICORE</span>
+          </Link>
         </div>
 
         {/* Center 3D Interactive Smart Card Stage */}
@@ -94,12 +99,8 @@ export function AuthLayout() {
           </div>
         </div>
 
-        {/* Bottom Feature Badge & Motivational Quote */}
+        {/* Bottom Motivational Quote */}
         <div className={styles.showcaseBottom}>
-          <div className={styles.showcaseBadge}>
-            <span className={styles.badgeDot} />
-            <span>AI-Powered SRS &amp; Real-time PvP Arena</span>
-          </div>
           <p className={styles.showcaseQuote}>
             <strong>Khai phóng năng lực ngôn ngữ</strong> cùng thuật toán lặp lại ngắt quãng thông minh và đấu trường từ vựng thời gian thực.
           </p>
@@ -108,6 +109,23 @@ export function AuthLayout() {
 
       {/* ===== RIGHT COLUMN: AUTH FORM CONTAINER ===== */}
       <div className={styles.formCol}>
+        {/* Mobile Brand Header (visible when left showcase column is hidden) */}
+        <div className={styles.mobileBrandWrap}>
+          <Link
+            to="/"
+            className={styles.mobileBrandLink}
+            title="Về trang chủ"
+            aria-label="Về trang chủ LexiCore"
+          >
+            <img
+              src="/assets/logo_whale.png"
+              alt="LexiCore"
+              className={styles.mobileBrandLogo}
+            />
+            <span className={styles.mobileBrandText}>LEXICORE</span>
+          </Link>
+        </div>
+
         <div className={styles.formInner}>
           <Outlet />
         </div>

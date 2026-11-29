@@ -109,6 +109,39 @@
   top: 42.15px;
   width: 448.557px;
   height: 78.1889px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.cardLogoWhale {
+  width: 58px;
+  height: 58px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.cardLogoWord {
+  font-family: var(--font-family);
+  font-weight: 700;
+  font-size: 42px;
+  letter-spacing: 0.14em;
+  color: #FFFFFF;
+  line-height: 1;
+}
+
+.cardLogoBadge {
+  margin-left: auto;
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 1.8px solid #FFFFFF;
+  background: rgba(255, 255, 255, 0.15);
+  font-family: var(--font-family);
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: #FFFFFF;
+  line-height: 1;
 }
 
 .cardChip {

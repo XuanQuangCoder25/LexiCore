@@ -115,13 +115,12 @@ export function AppSidebar({ activeTab, onTabChange, coins, isAdmin, userName = 
       <Sidebar className="overflow-x-hidden border-r">
         {/* ===== BRAND HEADER: LEXICORE ===== */}
         <SidebarHeader className="border-b px-4 py-3.5 shrink-0">
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center space-x-2.5">
             <div className="shrink-0 flex items-center justify-center">
-              <img src="/assets/logo_whale.png" alt="LexiCore" className="h-12 w-12 object-contain" />
+              <img src="/assets/logo_whale.png" alt="LexiCore" className="h-11 w-11 object-contain" />
             </div>
             <div className="flex flex-col min-w-0">
-              <span className="font-semibold text-base tracking-tight text-foreground leading-tight">LexiCore</span>
-              <span className="text-[11px] text-muted-foreground font-medium truncate">AI-Powered Learning</span>
+              <span className="font-bold text-base tracking-wider text-foreground leading-tight uppercase">LexiCore</span>
             </div>
           </div>
         </SidebarHeader>

@@ -11,14 +11,6 @@ export const HeroCopy: React.FC<HeroCopyProps> = ({ style, onNavigate }) => {
   return (
     <div className={styles.heroCopy} style={style}>
       <div className={styles.heroColumn}>
-        {/* Badge */}
-        <div className={styles.badge} data-intro="badge">
-          <div className={styles.badgeSquare} aria-hidden="true" />
-          <span className={styles.badgeText}>
-            AI-Powered SRS &amp; Real-time PvP Arena
-          </span>
-        </div>
-
         {/* Headline */}
         <h1
           className={styles.headline}
