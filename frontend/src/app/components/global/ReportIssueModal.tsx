@@ -56,8 +56,9 @@ export function ReportIssueModal({ open, onClose, onSubmit }: ReportIssueModalPr
     <Dialog open={open} onOpenChange={onClose}>
       <DialogContent className="max-w-md" aria-describedby={undefined}>
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Flag className="h-4 w-4" /> Report an Issue
+          <DialogTitle className="inline-flex items-center gap-2">
+            <Flag className="w-4 h-4 shrink-0 text-red-600" strokeWidth={1.75} />
+            <span>Report an Issue</span>
           </DialogTitle>
         </DialogHeader>
 
@@ -96,8 +97,9 @@ export function ReportIssueModal({ open, onClose, onSubmit }: ReportIssueModalPr
         {!submitted && (
           <DialogFooter>
             <Button variant="outline" onClick={onClose} disabled={loading}>Hủy</Button>
-            <Button onClick={handleSubmit} disabled={selected.length === 0 || loading}>
-              <Flag className="h-4 w-4 mr-2" /> {loading ? "Đang gửi..." : "Gửi Báo Cáo"}
+            <Button onClick={handleSubmit} disabled={selected.length === 0 || loading} className="inline-flex items-center gap-2">
+              <Flag className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+              <span>{loading ? "Đang gửi..." : "Gửi Báo Cáo"}</span>
             </Button>
           </DialogFooter>
         )}

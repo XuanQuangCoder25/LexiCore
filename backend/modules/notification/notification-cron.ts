@@ -77,7 +77,7 @@ export const checkAndSendReminders = async (forcedTime?: string): Promise<number
           const notifId = await notificationRepository.createNotification({
             userId: candidate.user_id,
             type: 'reminder',
-            title: '🔥 Đã đến giờ học từ vựng rồi!',
+            title: 'Đã đến giờ học từ vựng rồi!',
             body: `Chào ${candidate.full_name}, hãy dành 10-15 phút ôn luyện hôm nay để bảo vệ chuỗi ${candidate.current_streak} ngày Streak nhé!`,
           });
           console.log(`[Notification Cron] Đã tạo In-app Notification (ID: ${notifId}) cho user: ${candidate.full_name}`);

@@ -19,7 +19,7 @@ export function FriendsButton({ onClick }: FriendsButtonProps) {
       aria-label="Bạn bè"
       title="Bạn bè"
     >
-      <Users className="h-5 w-5" />
+      <Users className="w-4 h-4 shrink-0" strokeWidth={1.75} />
       {totalBadge > 0 && (
         <span className="absolute -top-1 -right-1 h-4 min-w-4 px-1 rounded-full bg-emerald-600 text-white text-[10px] font-bold flex items-center justify-center animate-pulse shadow-sm">
           {totalBadge > 99 ? "99+" : totalBadge}

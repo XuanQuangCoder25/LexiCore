@@ -6,9 +6,9 @@ import {
   Rocket, 
   Save, 
   ArrowLeft, 
+  ArrowRight,
   CheckCircle2, 
   AlertCircle, 
-  AlertTriangle, 
   Video, 
   BookOpen, 
   Languages, 
@@ -16,9 +16,7 @@ import {
   Clock, 
   Layers, 
   FolderTree, 
-  ExternalLink,
   Target,
-  Sparkles,
   Lock,
   Globe
 } from 'lucide-react';
@@ -157,11 +155,17 @@ export const CourseReviewStep: React.FC<CourseReviewStepProps> = ({
 
             <div className="space-y-2 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge variant={course.isPublished ? 'default' : 'secondary'} className="text-xs rounded-full border-zinc-200">
+                <Badge variant={course.isPublished ? 'default' : 'secondary'} className="text-xs rounded-full border-zinc-200 inline-flex items-center gap-1.5">
                   {course.isPublished ? (
-                    <><Globe className="w-3 h-3 mr-1 text-emerald-600" /> Đã xuất bản (Công khai)</>
+                    <>
+                      <Globe className="w-3.5 h-3.5 shrink-0 text-zinc-700" strokeWidth={2} />
+                      <span>Đã xuất bản (Công khai)</span>
+                    </>
                   ) : (
-                    <><Lock className="w-3 h-3 mr-1 text-zinc-500" /> Bản nháp (Private Space)</>
+                    <>
+                      <Lock className="w-3.5 h-3.5 shrink-0 text-zinc-500" strokeWidth={2} />
+                      <span>Bản nháp (Private Space)</span>
+                    </>
                   )}
                 </Badge>
                 <Badge variant="outline" className="text-xs rounded-full border-zinc-200 bg-white text-zinc-700">
@@ -244,16 +248,16 @@ export const CourseReviewStep: React.FC<CourseReviewStepProps> = ({
         <CardContent className="space-y-3">
           {/* Rule 1: Course title */}
           <div className="flex items-center justify-between text-xs py-1.5 border-b border-border/40">
-            <span className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-2">
               {isCourseTitleValid ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-zinc-900 dark:text-zinc-100" strokeWidth={1.75} />
               ) : (
-                <AlertCircle className="w-4 h-4 text-destructive" />
+                <AlertCircle className="w-4 h-4 shrink-0 text-destructive" strokeWidth={1.75} />
               )}
-              Tên khóa học hợp lệ (tối thiểu 3 ký tự)
+              <span>Tên khóa học hợp lệ (tối thiểu 3 ký tự)</span>
             </span>
             {isCourseTitleValid ? (
-              <span className="text-emerald-500 font-medium">Đạt</span>
+              <span className="text-zinc-900 dark:text-zinc-100 font-semibold">Đạt</span>
             ) : (
               <span className="text-destructive font-medium flex items-center gap-2">
                 {!trimmedCourseTitle
@@ -276,31 +280,31 @@ export const CourseReviewStep: React.FC<CourseReviewStepProps> = ({
 
           {/* Rule 2: Has chapters */}
           <div className="flex items-center justify-between text-xs py-1.5 border-b border-border/40">
-            <span className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-2">
               {totalChapters > 0 ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-zinc-900 dark:text-zinc-100" strokeWidth={1.75} />
               ) : (
-                <AlertCircle className="w-4 h-4 text-destructive" />
+                <AlertCircle className="w-4 h-4 shrink-0 text-destructive" strokeWidth={1.75} />
               )}
-              Khung chương trình có ít nhất 1 chương
+              <span>Khung chương trình có ít nhất 1 chương</span>
             </span>
-            <span className={totalChapters > 0 ? 'text-emerald-500 font-medium' : 'text-destructive font-medium'}>
+            <span className={totalChapters > 0 ? 'text-zinc-900 dark:text-zinc-100 font-semibold' : 'text-destructive font-medium'}>
               {totalChapters > 0 ? `${totalChapters} chương` : 'Chưa có chương nào'}
             </span>
           </div>
 
           {/* Rule 3: No empty chapters */}
           <div className="flex items-center justify-between text-xs py-1.5 border-b border-border/40">
-            <span className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-2">
               {emptyChapters.length === 0 && untitledChapters.length === 0 ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-zinc-900 dark:text-zinc-100" strokeWidth={1.75} />
               ) : (
-                <AlertCircle className="w-4 h-4 text-destructive" />
+                <AlertCircle className="w-4 h-4 shrink-0 text-destructive" strokeWidth={1.75} />
               )}
-              Tất cả các chương đều có tên và ít nhất 1 bài học (Không có chương rỗng)
+              <span>Tất cả các chương đều có tên và ít nhất 1 bài học (Không có chương rỗng)</span>
             </span>
             {emptyChapters.length === 0 && untitledChapters.length === 0 ? (
-              <span className="text-emerald-500 font-medium">Đạt</span>
+              <span className="text-zinc-900 dark:text-zinc-100 font-semibold">Đạt</span>
             ) : (
               <span className="text-destructive font-medium">
                 {emptyChapters.length > 0 ? `${emptyChapters.length} chương bị rỗng` : `${untitledChapters.length} chương thiếu tên`}
@@ -310,16 +314,16 @@ export const CourseReviewStep: React.FC<CourseReviewStepProps> = ({
 
           {/* Rule 4: Lesson content completeness */}
           <div className="flex items-center justify-between text-xs py-1.5">
-            <span className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-2">
               {incompleteLessons.length === 0 ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-zinc-900 dark:text-zinc-100" strokeWidth={1.75} />
               ) : (
-                <AlertCircle className="w-4 h-4 text-destructive" />
+                <AlertCircle className="w-4 h-4 shrink-0 text-destructive" strokeWidth={1.75} />
               )}
-              Nội dung các bài học được cấu hình đầy đủ để xuất bản
+              <span>Nội dung các bài học được cấu hình đầy đủ để xuất bản</span>
             </span>
             {incompleteLessons.length === 0 ? (
-              <span className="text-emerald-500 font-medium">Đạt</span>
+              <span className="text-zinc-900 dark:text-zinc-100 font-semibold">Đạt</span>
             ) : (
               <span className="text-destructive font-medium">{incompleteLessons.length} bài chưa hoàn thiện</span>
             )}
@@ -338,9 +342,10 @@ export const CourseReviewStep: React.FC<CourseReviewStepProps> = ({
                 <button
                   type="button"
                   onClick={onGoToStep1}
-                  className="underline font-semibold shrink-0 hover:opacity-80"
+                  className="underline font-semibold shrink-0 hover:opacity-80 inline-flex items-center gap-1"
                 >
-                  Sửa tại Bước 1 →
+                  <span>Sửa tại Bước 1</span>
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
                 </button>
               )}
             </div>
@@ -349,7 +354,7 @@ export const CourseReviewStep: React.FC<CourseReviewStepProps> = ({
           {emptyChapters.length > 0 && (
             <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30 text-xs text-destructive space-y-1 mt-2">
               <p className="font-semibold flex items-center gap-1.5">
-                <AlertCircle className="w-4 h-4" /> Các chương rỗng cần bổ sung bài học:
+                <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.75} /> Các chương rỗng cần bổ sung bài học:
               </p>
               <ul className="list-disc list-inside space-y-1 pl-2 text-[11px]">
                 {emptyChapters.map((ch) => (
@@ -361,9 +366,10 @@ export const CourseReviewStep: React.FC<CourseReviewStepProps> = ({
                         onSelectTarget({ type: 'chapter', chapterId: ch.id });
                         onBackToStep2();
                       }}
-                      className="ml-2 underline font-semibold hover:opacity-80"
+                      className="ml-2 underline font-semibold hover:opacity-80 inline-flex items-center gap-1"
                     >
-                      Đi tới chương này →
+                      <span>Đi tới chương này</span>
+                      <ArrowRight className="w-3 h-3 shrink-0" strokeWidth={2} />
                     </button>
                   </li>
                 ))}
@@ -374,7 +380,7 @@ export const CourseReviewStep: React.FC<CourseReviewStepProps> = ({
           {incompleteLessons.length > 0 && (
             <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 space-y-2 mt-2">
               <p className="font-semibold flex items-center gap-1.5 text-rose-700">
-                <AlertCircle className="w-4 h-4 shrink-0" /> Cần hoàn thiện {incompleteLessons.length} bài học sau trước khi xuất bản:
+                <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.75} /> Cần hoàn thiện {incompleteLessons.length} bài học sau trước khi xuất bản:
               </p>
               <ul className="space-y-1.5 pl-1 text-xs">
                 {incompleteLessons.map(({ chapter, chapterIndex, lesson, lessonIndex, reason }) => (
@@ -384,9 +390,12 @@ export const CourseReviewStep: React.FC<CourseReviewStepProps> = ({
                   >
                     <div>
                       <span className="font-semibold text-zinc-900">
-                        Chương {chapterIndex + 1} ({chapter.title || 'Không tên'}) • Bài {lessonIndex + 1}: "{lesson.title || 'Chưa đặt tên'}"
+                        Chương {chapterIndex + 1} ({chapter.title || 'Không tên'}) | Bài {lessonIndex + 1}: "{lesson.title || 'Chưa đặt tên'}"
                       </span>
-                      <p className="text-[11px] text-rose-600 mt-0.5">→ Thiếu: {reason}</p>
+                      <p className="text-[11px] text-rose-600 mt-0.5 inline-flex items-center gap-1">
+                        <ArrowRight className="w-3 h-3 shrink-0" strokeWidth={2} />
+                        <span>Thiếu: {reason}</span>
+                      </p>
                     </div>
                     <button
                       type="button"
@@ -394,9 +403,10 @@ export const CourseReviewStep: React.FC<CourseReviewStepProps> = ({
                         onSelectTarget({ type: 'lesson', chapterId: chapter.id, lessonId: lesson.id });
                         onBackToStep2();
                       }}
-                      className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-semibold text-[11px] hover:bg-rose-700 transition-colors shrink-0 self-start sm:self-center"
+                      className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-semibold text-[11px] hover:bg-rose-700 transition-colors shrink-0 self-start sm:self-center inline-flex items-center gap-1"
                     >
-                      Bổ sung ngay →
+                      <span>Bổ sung ngay</span>
+                      <ArrowRight className="w-3 h-3 shrink-0" strokeWidth={2} />
                     </button>
                   </li>
                 ))}
@@ -444,10 +454,10 @@ export const CourseReviewStep: React.FC<CourseReviewStepProps> = ({
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="text-muted-foreground text-[10px] w-4">{lIdx + 1}.</span>
-                        {l.type === 'video' && <Video className="w-3.5 h-3.5 text-blue-500 shrink-0" />}
-                        {l.type === 'reading' && <BookOpen className="w-3.5 h-3.5 text-emerald-500 shrink-0" />}
-                        {l.type === 'vocabulary' && <Languages className="w-3.5 h-3.5 text-purple-500 shrink-0" />}
-                        {l.type === 'quiz' && <HelpCircle className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
+                        {l.type === 'video' && <Video className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300 shrink-0" strokeWidth={2} />}
+                        {l.type === 'reading' && <BookOpen className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300 shrink-0" strokeWidth={2} />}
+                        {l.type === 'vocabulary' && <Languages className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300 shrink-0" strokeWidth={2} />}
+                        {l.type === 'quiz' && <HelpCircle className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300 shrink-0" strokeWidth={2} />}
                         <span className="font-medium truncate">{l.title || 'Bài học chưa đặt tên'}</span>
                         {incompleteInfo && (
                           <span className="text-[11px] text-rose-600 font-medium">

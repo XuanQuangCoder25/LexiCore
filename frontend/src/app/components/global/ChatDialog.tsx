@@ -17,13 +17,11 @@ import {
   CheckCheck,
   Clock,
   Loader2,
-  MessageCircle,
   MessageSquareDashed,
   Search,
   Send,
   Sparkles,
   Swords,
-  Users,
   X,
   Eye,
   MessageSquare,
@@ -450,8 +448,8 @@ export function ChatDialog({ open, onClose, onChallenge }: ChatDialogProps) {
           >
             {/* Header danh sách */}
             <div className="p-4 border-b border-border/80 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <MessageCircle className="h-5 w-5 text-primary" />
+              <div className="inline-flex items-center gap-2">
+                <MessageSquare className="h-5 w-5 shrink-0 text-zinc-900 dark:text-zinc-100" strokeWidth={1.75} />
                 <h3 className="font-bold text-base">Tin nhắn</h3>
               </div>
               <Badge variant="secondary" className="text-xs px-2 py-0.5 font-medium">
@@ -462,7 +460,7 @@ export function ChatDialog({ open, onClose, onChallenge }: ChatDialogProps) {
             {/* Ô tìm kiếm hội thoại */}
             <div className="p-3 border-b border-border/60">
               <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />
                 <Input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -508,7 +506,7 @@ export function ChatDialog({ open, onClose, onChallenge }: ChatDialogProps) {
             <div className="flex-1 overflow-y-auto">
               {filteredConversations.length === 0 ? (
                 <div className="p-6 text-center text-muted-foreground flex flex-col items-center justify-center h-full">
-                  <MessageSquareDashed className="h-10 w-10 stroke-1 text-muted-foreground/60 mb-2" />
+                  <MessageSquareDashed className="h-10 w-10 text-muted-foreground/60 mb-2" strokeWidth={1.5} />
                   <p className="text-sm font-medium">Chưa có cuộc trò chuyện nào</p>
                   <p className="text-xs text-muted-foreground/80 mt-1 max-w-[200px]">
                     Hãy bắt đầu nhắn tin với bạn bè từ danh sách bạn bè!
@@ -638,7 +636,7 @@ export function ChatDialog({ open, onClose, onChallenge }: ChatDialogProps) {
                           {activeFriend.full_name}
                         </h4>
                         {activeFriend.level && (
-                          <Badge variant="outline" className="text-[10px] h-4 px-1.5 font-semibold text-amber-600 dark:text-amber-400 border-amber-500/30 bg-amber-500/10">
+                          <Badge variant="outline" className="text-[10px] h-4 px-1.5 font-semibold text-zinc-700 dark:text-zinc-300 border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800">
                             Lv.{activeFriend.level}
                           </Badge>
                         )}
@@ -647,7 +645,7 @@ export function ChatDialog({ open, onClose, onChallenge }: ChatDialogProps) {
                         {isFriendOnline ? (
                           <>
                             <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                            <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">Đang hoạt động</span>
+                            <span className="text-[11px] text-zinc-700 dark:text-zinc-300 font-medium">Đang hoạt động</span>
                           </>
                         ) : (
                           <>
@@ -668,10 +666,10 @@ export function ChatDialog({ open, onClose, onChallenge }: ChatDialogProps) {
                         onClose();
                         onChallenge();
                       }}
-                      className="h-8.5 px-3 text-xs font-semibold border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 hover:text-rose-600 shadow-2xs whitespace-nowrap"
+                      className="h-8.5 px-3 text-xs font-semibold border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 shadow-2xs whitespace-nowrap inline-flex items-center gap-1.5"
                     >
-                      <Swords className="h-3.5 w-3.5 mr-1.5 text-rose-500" />
-                      Thách đấu
+                      <Swords className="h-3.5 w-3.5 shrink-0 text-zinc-900 dark:text-zinc-100" strokeWidth={2} />
+                      <span>Thách đấu</span>
                     </Button>
                     <Button
                       variant="ghost"
@@ -680,7 +678,7 @@ export function ChatDialog({ open, onClose, onChallenge }: ChatDialogProps) {
                       onClick={onClose}
                       title="Đóng hộp thoại"
                     >
-                      <X className="h-4 w-4" />
+                      <X className="h-4 w-4 shrink-0" strokeWidth={1.75} />
                     </Button>
                   </div>
                 </div>
@@ -890,12 +888,12 @@ export function ChatDialog({ open, onClose, onChallenge }: ChatDialogProps) {
                     type="submit"
                     size="icon"
                     disabled={!inputValue.trim() || isSending}
-                    className="h-11 w-11 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 active:scale-95 transition-transform shrink-0 shadow-xs"
+                    className="h-11 w-11 rounded-xl bg-zinc-900 text-white hover:bg-zinc-800 active:scale-95 transition-transform shrink-0 shadow-xs"
                   >
                     {isSending ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin" strokeWidth={1.75} />
                     ) : (
-                      <Send className="h-4 w-4" />
+                      <Send className="h-4 w-4 shrink-0" strokeWidth={1.75} />
                     )}
                   </Button>
                 </form>
@@ -903,8 +901,8 @@ export function ChatDialog({ open, onClose, onChallenge }: ChatDialogProps) {
             ) : (
               /* Trạng thái chưa chọn cuộc trò chuyện nào */
               <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-muted-foreground">
-                <div className="h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center mb-4">
-                  <MessageCircle className="h-8 w-8 text-primary" />
+                <div className="h-16 w-16 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center mb-4">
+                  <MessageSquare className="h-8 w-8 text-zinc-500" strokeWidth={1.5} />
                 </div>
                 <h3 className="font-bold text-lg text-foreground mb-1">
                   Hộp thoại Nhắn tin Trực tiếp

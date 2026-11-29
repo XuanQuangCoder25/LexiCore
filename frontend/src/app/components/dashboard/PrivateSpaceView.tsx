@@ -7,21 +7,16 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import {
   Brain,
   BookOpen,
-  ClipboardList,
+  ClipboardCheck,
   Search,
   Play,
-  PlayCircle,
-  Edit3,
+  PenLine,
   Lock,
   Globe,
   Plus,
   Layers,
-  Sparkles,
-  ArrowRight,
   Clock,
   HelpCircle,
-  FileText,
-  FolderHeart,
   RefreshCw,
   FolderLock,
   Share2,
@@ -220,7 +215,7 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-100 text-zinc-700 text-xs font-medium border border-zinc-200/80">
-              <FolderLock className="w-3.5 h-3.5 text-zinc-700" />
+              <FolderLock className="w-3.5 h-3.5 shrink-0 text-zinc-700" strokeWidth={2} />
               <span>Kho học liệu cá nhân</span>
             </div>
             <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight text-zinc-900">
@@ -237,16 +232,17 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
               size="sm"
               onClick={fetchPrivateContent}
               disabled={loading}
-              className="bg-white hover:bg-zinc-50 text-zinc-800 border-zinc-200 hover:border-zinc-300 rounded-xl transition-all duration-200"
+              className="bg-white hover:bg-zinc-50 text-zinc-800 border-zinc-200 hover:border-zinc-300 rounded-xl transition-all duration-200 inline-flex items-center gap-2"
             >
-              <RefreshCw className={`w-4 h-4 mr-2 ${loading ? "animate-spin" : ""}`} />
-              Làm mới
+              <RefreshCw className={`w-4 h-4 shrink-0 ${loading ? "animate-spin" : ""}`} strokeWidth={1.75} />
+              <span>Làm mới</span>
             </Button>
             <Button
               onClick={() => onNavigateTab?.("creator")}
-              className="bg-[#161616] hover:bg-black text-white font-semibold shadow-xs gap-2 rounded-xl transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99]"
+              className="bg-[#161616] hover:bg-black text-white font-semibold shadow-xs inline-flex items-center gap-2 rounded-xl transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99]"
             >
-              <Plus className="w-4 h-4" /> Tạo nội dung mới
+              <Plus className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+              <span>Tạo nội dung mới</span>
             </Button>
           </div>
         </div>
@@ -254,8 +250,9 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
         {/* Quick Stats Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 md:gap-4 mt-6 pt-6 border-t border-zinc-200/80">
           <div onClick={() => setActiveTab("flashcards")} className="bg-zinc-50/70 hover:bg-zinc-100/80 cursor-pointer transition-all duration-200 rounded-2xl p-4 border border-zinc-200/80 hover:border-zinc-300">
-            <div className="flex items-center gap-2 text-zinc-600 text-xs font-medium mb-1">
-              <Brain className="w-4 h-4 text-zinc-700" /> Flashcards
+            <div className="inline-flex items-center gap-2 text-zinc-600 text-xs font-medium mb-1">
+              <Brain className="w-5 h-5 shrink-0 text-zinc-700" strokeWidth={1.75} />
+              <span>Flashcards</span>
             </div>
             <div className="text-2xl font-extrabold text-zinc-900 font-mono">{data.stats?.totalFlashcardDecks || 0}</div>
             <div className="text-xs text-zinc-500 mt-0.5">
@@ -264,8 +261,9 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
           </div>
 
           <div onClick={() => setActiveTab("courses")} className="bg-zinc-50/70 hover:bg-zinc-100/80 cursor-pointer transition-all duration-200 rounded-2xl p-4 border border-zinc-200/80 hover:border-zinc-300">
-            <div className="flex items-center gap-2 text-zinc-600 text-xs font-medium mb-1">
-              <BookOpen className="w-4 h-4 text-zinc-700" /> Khóa học
+            <div className="inline-flex items-center gap-2 text-zinc-600 text-xs font-medium mb-1">
+              <BookOpen className="w-5 h-5 shrink-0 text-zinc-700" strokeWidth={1.75} />
+              <span>Khóa học</span>
             </div>
             <div className="text-2xl font-extrabold text-zinc-900 font-mono">{data.stats?.totalCourses || 0}</div>
             <div className="text-xs text-zinc-500 mt-0.5">
@@ -274,8 +272,9 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
           </div>
 
           <div onClick={() => setActiveTab("exams")} className="bg-zinc-50/70 hover:bg-zinc-100/80 cursor-pointer transition-all duration-200 rounded-2xl p-4 border border-zinc-200/80 hover:border-zinc-300">
-            <div className="flex items-center gap-2 text-zinc-600 text-xs font-medium mb-1">
-              <ClipboardList className="w-4 h-4 text-zinc-700" /> Đề kiểm tra
+            <div className="inline-flex items-center gap-2 text-zinc-600 text-xs font-medium mb-1">
+              <ClipboardCheck className="w-5 h-5 shrink-0 text-zinc-700" strokeWidth={1.75} />
+              <span>Đề kiểm tra</span>
             </div>
             <div className="text-2xl font-extrabold text-zinc-900 font-mono">{data.stats?.totalExams || 0}</div>
             <div className="text-xs text-zinc-500 mt-0.5">
@@ -284,8 +283,9 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
           </div>
 
           <div onClick={() => setFilterStatus("private")} className="bg-zinc-50/70 hover:bg-zinc-100/80 cursor-pointer transition-all duration-200 rounded-2xl p-4 border border-zinc-200/80 hover:border-zinc-300">
-            <div className="flex items-center gap-2 text-zinc-600 text-xs font-medium mb-1">
-              <Lock className="w-4 h-4 text-zinc-700" /> Tổng riêng tư
+            <div className="inline-flex items-center gap-2 text-zinc-600 text-xs font-medium mb-1">
+              <Lock className="w-5 h-5 shrink-0 text-zinc-700" strokeWidth={1.75} />
+              <span>Tổng riêng tư</span>
             </div>
             <div className="text-2xl font-extrabold text-zinc-900 font-mono">
               {(data.stats?.privateDecks || 0) +
@@ -300,7 +300,7 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
       {/* Filter & Search Bar */}
       <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
         <div className="relative w-full sm:w-80">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.75} />
           <Input
             placeholder="Tìm kiếm nội dung cá nhân..."
             value={searchQuery}
@@ -326,25 +326,27 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
             size="sm"
             variant={filterStatus === "private" ? "default" : "outline"}
             onClick={() => setFilterStatus("private")}
-            className={`text-xs flex-1 sm:flex-initial gap-1.5 rounded-xl transition-all duration-200 ${
+            className={`text-xs flex-1 sm:flex-initial inline-flex items-center gap-1.5 rounded-xl transition-all duration-200 ${
               filterStatus === "private"
                 ? "bg-[#161616] hover:bg-black text-white shadow-xs"
                 : "border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700"
             }`}
           >
-            <Lock className="w-3 h-3" /> Bản nháp (Private)
+            <Lock className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+            <span>Bản nháp (Private)</span>
           </Button>
           <Button
             size="sm"
             variant={filterStatus === "published" ? "default" : "outline"}
             onClick={() => setFilterStatus("published")}
-            className={`text-xs flex-1 sm:flex-initial gap-1.5 rounded-xl transition-all duration-200 ${
+            className={`text-xs flex-1 sm:flex-initial inline-flex items-center gap-1.5 rounded-xl transition-all duration-200 ${
               filterStatus === "published"
                 ? "bg-[#161616] hover:bg-black text-white shadow-xs"
                 : "border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700"
             }`}
           >
-            <Globe className="w-3 h-3" /> Đã xuất bản
+            <Globe className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+            <span>Đã xuất bản</span>
           </Button>
         </div>
       </div>
@@ -352,22 +354,22 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
       {/* Main Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
         <TabsList className="grid grid-cols-3 max-w-md bg-zinc-100 p-1.5 rounded-2xl border border-zinc-200/80">
-          <TabsTrigger value="flashcards" className="gap-2 text-sm rounded-xl data-[state=active]:bg-white data-[state=active]:text-zinc-900 data-[state=active]:shadow-xs text-zinc-600 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]">
-            <Brain className="w-4 h-4 text-zinc-700" />
+          <TabsTrigger value="flashcards" className="inline-flex items-center gap-2 text-sm rounded-xl data-[state=active]:bg-white data-[state=active]:text-zinc-900 data-[state=active]:shadow-xs text-zinc-600 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]">
+            <Brain className="w-4 h-4 shrink-0 text-zinc-700" strokeWidth={1.75} />
             <span>Flashcards</span>
             <Badge variant="secondary" className="ml-1 text-[10px] px-1.5 py-0 h-4 rounded-full font-mono bg-zinc-200 text-zinc-700 data-[state=active]:bg-zinc-100">
               {filteredDecks.length}
             </Badge>
           </TabsTrigger>
-          <TabsTrigger value="courses" className="gap-2 text-sm rounded-xl data-[state=active]:bg-white data-[state=active]:text-zinc-900 data-[state=active]:shadow-xs text-zinc-600 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]">
-            <BookOpen className="w-4 h-4 text-zinc-700" />
+          <TabsTrigger value="courses" className="inline-flex items-center gap-2 text-sm rounded-xl data-[state=active]:bg-white data-[state=active]:text-zinc-900 data-[state=active]:shadow-xs text-zinc-600 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]">
+            <BookOpen className="w-4 h-4 shrink-0 text-zinc-700" strokeWidth={1.75} />
             <span>Khóa học</span>
             <Badge variant="secondary" className="ml-1 text-[10px] px-1.5 py-0 h-4 rounded-full font-mono bg-zinc-200 text-zinc-700 data-[state=active]:bg-zinc-100">
               {filteredCourses.length}
             </Badge>
           </TabsTrigger>
-          <TabsTrigger value="exams" className="gap-2 text-sm rounded-xl data-[state=active]:bg-white data-[state=active]:text-zinc-900 data-[state=active]:shadow-xs text-zinc-600 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]">
-            <ClipboardList className="w-4 h-4 text-zinc-700" />
+          <TabsTrigger value="exams" className="inline-flex items-center gap-2 text-sm rounded-xl data-[state=active]:bg-white data-[state=active]:text-zinc-900 data-[state=active]:shadow-xs text-zinc-600 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]">
+            <ClipboardCheck className="w-4 h-4 shrink-0 text-zinc-700" strokeWidth={1.75} />
             <span>Bài kiểm tra</span>
             <Badge variant="secondary" className="ml-1 text-[10px] px-1.5 py-0 h-4 rounded-full font-mono bg-zinc-200 text-zinc-700 data-[state=active]:bg-zinc-100">
               {filteredExams.length}
@@ -384,9 +386,10 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
             <Button
               size="sm"
               onClick={() => setEditingDeckId("new")}
-              className="gap-1.5 bg-[#161616] hover:bg-black text-white font-medium rounded-xl shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 w-fit"
+              className="inline-flex items-center gap-1.5 bg-[#161616] hover:bg-black text-white font-medium rounded-xl shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 w-fit"
             >
-              <Plus className="w-4 h-4" /> Tạo bộ thẻ mới
+              <Plus className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+              <span>Tạo bộ thẻ mới</span>
             </Button>
           </div>
 
@@ -398,14 +401,15 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
             <Card className="border border-dashed border-zinc-300 bg-zinc-50/50 rounded-2xl">
               <CardContent className="flex flex-col items-center justify-center py-12 text-center">
                 <div className="w-14 h-14 rounded-2xl bg-zinc-100 text-zinc-800 flex items-center justify-center mb-4 border border-zinc-200">
-                  <Brain className="w-7 h-7" />
+                  <Brain className="w-8 h-8 shrink-0" strokeWidth={1.5} />
                 </div>
                 <h3 className="text-lg font-bold text-zinc-900 mb-1">Chưa có bộ Flashcard nào</h3>
                 <p className="text-sm text-zinc-500 max-w-sm mb-4">
                   Bạn có thể tạo bộ thẻ từ vựng riêng để ôn luyện ghi nhớ ngắt quãng (Spaced Repetition).
                 </p>
-                <Button onClick={() => setEditingDeckId("new")} className="gap-2 bg-[#161616] hover:bg-black text-white rounded-xl">
-                  <Plus className="w-4 h-4" /> Tạo bộ thẻ ngay
+                <Button onClick={() => setEditingDeckId("new")} className="inline-flex items-center gap-2 bg-[#161616] hover:bg-black text-white rounded-xl">
+                  <Plus className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                  <span>Tạo bộ thẻ ngay</span>
                 </Button>
               </CardContent>
             </Card>
@@ -427,7 +431,7 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
                         />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center">
-                          <Brain className="w-10 h-10 text-zinc-400 group-hover:scale-105 transition-transform duration-300" />
+                          <Brain className="w-10 h-10 text-zinc-400 group-hover:scale-105 transition-transform duration-300" strokeWidth={1.5} />
                         </div>
                       )}
                       <div className="absolute top-3 right-3 flex items-center gap-1.5">
@@ -436,12 +440,14 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
                           className="text-[11px] border-zinc-200 bg-white/90 text-zinc-800 shadow-2xs backdrop-blur-md rounded-lg font-medium"
                         >
                           {deck.isPublished ? (
-                            <span className="flex items-center gap-1">
-                              <Globe className="w-3 h-3 text-zinc-600" /> Công khai
+                            <span className="inline-flex items-center gap-1.5">
+                              <Globe className="w-3.5 h-3.5 shrink-0 text-zinc-600" strokeWidth={2} />
+                              <span>Công khai</span>
                             </span>
                           ) : (
-                            <span className="flex items-center gap-1 text-zinc-500">
-                              <Lock className="w-3 h-3" /> Bản nháp (Private)
+                            <span className="inline-flex items-center gap-1.5 text-zinc-500">
+                              <Lock className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                              <span>Bản nháp (Private)</span>
                             </span>
                           )}
                         </Badge>
@@ -457,12 +463,12 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
                       </p>
 
                       <div className="flex items-center gap-4 mt-4 pt-3.5 border-t border-zinc-100 text-xs text-zinc-500">
-                        <div className="flex items-center gap-1.5 font-medium text-zinc-800 font-mono">
-                          <Layers className="w-3.5 h-3.5 text-zinc-500" />
+                        <div className="inline-flex items-center gap-1.5 font-medium text-zinc-800 font-mono">
+                          <Layers className="w-3.5 h-3.5 shrink-0 text-zinc-500" strokeWidth={2} />
                           <span>{deck.cardCount || 0} thẻ từ</span>
                         </div>
-                        <div className="flex items-center gap-1.5">
-                          <Clock className="w-3.5 h-3.5 text-zinc-400" />
+                        <div className="inline-flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 shrink-0 text-zinc-400" strokeWidth={2} />
                           <span>{new Date(deck.createdAt).toLocaleDateString("vi-VN")}</span>
                         </div>
                       </div>
@@ -472,10 +478,11 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
                   <div className="p-4 pt-0 flex items-center gap-2">
                     <Button
                       id={`btn-study-deck-${deck._id || deck.id}`}
-                      className="flex-1 bg-[#161616] hover:bg-black text-white font-medium shadow-xs hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] rounded-xl h-10 gap-2"
+                      className="flex-1 bg-[#161616] hover:bg-black text-white font-medium shadow-xs hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] rounded-xl h-10 inline-flex items-center gap-2"
                       onClick={() => setStudyingDeck({ id: (deck._id || deck.id)?.toString(), title: deck.title })}
                     >
-                      <Play className="w-4 h-4 fill-white" /> Ôn tập ngay
+                      <Play className="w-4 h-4 shrink-0 fill-white" strokeWidth={1.75} />
+                      <span>Ôn tập ngay</span>
                     </Button>
                     <Button
                       id={`btn-edit-deck-${deck._id || deck.id}`}
@@ -485,7 +492,7 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
                       title="Chỉnh sửa bộ thẻ"
                       onClick={() => setEditingDeckId((deck._id || deck.id)?.toString())}
                     >
-                      <Edit3 className="w-4 h-4" />
+                      <PenLine className="w-4 h-4 shrink-0" strokeWidth={1.75} />
                     </Button>
                     <Button
                       variant="outline"
@@ -502,7 +509,7 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
                         })
                       }
                     >
-                      <Share2 className="w-4 h-4" />
+                      <Share2 className="w-4 h-4 shrink-0" strokeWidth={1.75} />
                     </Button>
                   </div>
                 </Card>
@@ -521,14 +528,15 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
             <Card className="border border-dashed border-zinc-300 bg-zinc-50/50 rounded-2xl">
               <CardContent className="flex flex-col items-center justify-center py-12 text-center">
                 <div className="w-14 h-14 rounded-2xl bg-zinc-100 text-zinc-800 flex items-center justify-center mb-4 border border-zinc-200">
-                  <BookOpen className="w-7 h-7" />
+                  <BookOpen className="w-8 h-8 shrink-0" strokeWidth={1.5} />
                 </div>
                 <h3 className="text-lg font-bold text-zinc-900 mb-1">Chưa có khóa học nào</h3>
                 <p className="text-sm text-zinc-500 max-w-sm mb-4">
                   Bạn có thể biên soạn khóa học với các bài học đa phương tiện và tự học trong không gian riêng.
                 </p>
-                <Button onClick={() => onNavigateTab?.("creator")} className="gap-2 bg-[#161616] hover:bg-black text-white rounded-xl">
-                  <Plus className="w-4 h-4" /> Tạo khóa học ngay
+                <Button onClick={() => onNavigateTab?.("creator")} className="inline-flex items-center gap-2 bg-[#161616] hover:bg-black text-white rounded-xl">
+                  <Plus className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                  <span>Tạo khóa học ngay</span>
                 </Button>
               </CardContent>
             </Card>
@@ -550,7 +558,7 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
                         />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center">
-                          <BookOpen className="w-10 h-10 text-zinc-400 group-hover:scale-105 transition-transform duration-300" />
+                          <BookOpen className="w-10 h-10 text-zinc-400 group-hover:scale-105 transition-transform duration-300" strokeWidth={1.5} />
                         </div>
                       )}
                       <div className="absolute top-3 right-3 flex items-center gap-1.5">
@@ -559,12 +567,14 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
                           className="text-[11px] border-zinc-200 bg-white/90 text-zinc-800 shadow-2xs backdrop-blur-md rounded-lg font-medium"
                         >
                           {course.isPublished ? (
-                            <span className="flex items-center gap-1">
-                              <Globe className="w-3 h-3 text-zinc-600" /> Công khai
+                            <span className="inline-flex items-center gap-1.5">
+                              <Globe className="w-3.5 h-3.5 shrink-0 text-zinc-600" strokeWidth={2} />
+                              <span>Công khai</span>
                             </span>
                           ) : (
-                            <span className="flex items-center gap-1 text-zinc-500">
-                              <Lock className="w-3 h-3" /> Bản nháp (Private)
+                            <span className="inline-flex items-center gap-1.5 text-zinc-500">
+                              <Lock className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                              <span>Bản nháp (Private)</span>
                             </span>
                           )}
                         </Badge>
@@ -585,8 +595,8 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
                       </p>
 
                       <div className="flex items-center gap-4 mt-4 pt-3.5 border-t border-zinc-100 text-xs text-zinc-500">
-                        <div className="flex items-center gap-1.5">
-                          <Clock className="w-3.5 h-3.5 text-zinc-400" />
+                        <div className="inline-flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 shrink-0 text-zinc-400" strokeWidth={2} />
                           <span>{new Date(course.createdAt).toLocaleDateString("vi-VN")}</span>
                         </div>
                       </div>
@@ -595,10 +605,11 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
 
                   <div className="p-4 pt-0 flex items-center gap-2">
                     <Button
-                      className="flex-1 bg-[#161616] hover:bg-black text-white font-medium shadow-xs hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] rounded-xl h-10 gap-2"
+                      className="flex-1 bg-[#161616] hover:bg-black text-white font-medium shadow-xs hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] rounded-xl h-10 inline-flex items-center gap-2"
                       onClick={() => setLearningCourseId(course._id)}
                     >
-                      <PlayCircle className="w-4 h-4" /> Vào học ngay
+                      <Play className="w-4 h-4 shrink-0 fill-white" strokeWidth={1.75} />
+                      <span>Vào học ngay</span>
                     </Button>
                     <Button
                       variant="outline"
@@ -607,7 +618,7 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
                       className="border-zinc-200 bg-white hover:bg-zinc-50 hover:border-zinc-300 text-zinc-700 rounded-xl h-10 w-10 transition-all duration-200"
                       onClick={() => setEditingCourseId(course._id)}
                     >
-                      <Edit3 className="w-4 h-4" />
+                      <PenLine className="w-4 h-4 shrink-0" strokeWidth={1.75} />
                     </Button>
                   </div>
                 </Card>
@@ -626,14 +637,15 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
             <Card className="border border-dashed border-zinc-300 bg-zinc-50/50 rounded-2xl">
               <CardContent className="flex flex-col items-center justify-center py-12 text-center">
                 <div className="w-14 h-14 rounded-2xl bg-zinc-100 text-zinc-800 flex items-center justify-center mb-4 border border-zinc-200">
-                  <ClipboardList className="w-7 h-7" />
+                  <ClipboardCheck className="w-8 h-8 shrink-0" strokeWidth={1.5} />
                 </div>
                 <h3 className="text-lg font-bold text-zinc-900 mb-1">Chưa có bài kiểm tra nào</h3>
                 <p className="text-sm text-zinc-500 max-w-sm mb-4">
                   Tạo đề thi trắc nghiệm, điền từ hoặc kéo thả để tự kiểm tra kiến thức của chính mình.
                 </p>
-                <Button onClick={() => onNavigateTab?.("creator")} className="gap-2 bg-[#161616] hover:bg-black text-white rounded-xl">
-                  <Plus className="w-4 h-4" /> Tạo đề thi ngay
+                <Button onClick={() => onNavigateTab?.("creator")} className="inline-flex items-center gap-2 bg-[#161616] hover:bg-black text-white rounded-xl">
+                  <Plus className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                  <span>Tạo đề thi ngay</span>
                 </Button>
               </CardContent>
             </Card>
@@ -655,7 +667,7 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
                         />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center">
-                          <ClipboardList className="w-10 h-10 text-zinc-400 group-hover:scale-105 transition-transform duration-300" />
+                          <ClipboardCheck className="w-10 h-10 text-zinc-400 group-hover:scale-105 transition-transform duration-300" strokeWidth={1.5} />
                         </div>
                       )}
                       <div className="absolute top-3 right-3 flex items-center gap-1.5">
@@ -664,12 +676,14 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
                           className="text-[11px] border-zinc-200 bg-white/90 text-zinc-800 shadow-2xs backdrop-blur-md rounded-lg font-medium"
                         >
                           {exam.status === "Published" ? (
-                            <span className="flex items-center gap-1">
-                              <Globe className="w-3 h-3 text-zinc-600" /> Công khai
+                            <span className="inline-flex items-center gap-1.5">
+                              <Globe className="w-3.5 h-3.5 shrink-0 text-zinc-600" strokeWidth={2} />
+                              <span>Công khai</span>
                             </span>
                           ) : (
-                            <span className="flex items-center gap-1 text-zinc-500">
-                              <Lock className="w-3 h-3" /> Bản nháp (Private)
+                            <span className="inline-flex items-center gap-1.5 text-zinc-500">
+                              <Lock className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                              <span>Bản nháp (Private)</span>
                             </span>
                           )}
                         </Badge>
@@ -685,8 +699,8 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
                       </p>
 
                       <div className="flex items-center justify-between mt-4 pt-3.5 border-t border-zinc-100 text-xs text-zinc-500">
-                        <div className="flex items-center gap-1.5 font-medium text-zinc-800 font-mono">
-                          <HelpCircle className="w-3.5 h-3.5 text-zinc-500" />
+                        <div className="inline-flex items-center gap-1.5 font-medium text-zinc-800 font-mono">
+                          <HelpCircle className="w-3.5 h-3.5 shrink-0 text-zinc-500" strokeWidth={2} />
                           <span>{exam.totalQuestions || 0} câu hỏi</span>
                         </div>
                         <div className="flex items-center gap-2">
@@ -695,8 +709,8 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
                               {exam.level}
                             </Badge>
                           )}
-                          <div className="flex items-center gap-1">
-                            <Clock className="w-3.5 h-3.5 text-zinc-400" />
+                          <div className="inline-flex items-center gap-1.5">
+                            <Clock className="w-3.5 h-3.5 shrink-0 text-zinc-400" strokeWidth={2} />
                             <span>{exam.durationMinutes || exam.duration || 45} phút</span>
                           </div>
                         </div>
@@ -706,10 +720,20 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
 
                   <div className="p-4 pt-0 flex items-center gap-2">
                     <Button
-                      className="flex-1 bg-[#161616] hover:bg-black text-white font-medium shadow-xs hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] rounded-xl h-10 gap-2"
+                      className="flex-1 bg-[#161616] hover:bg-black text-white font-medium shadow-xs hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] rounded-xl h-10 inline-flex items-center gap-2"
                       onClick={() => exam.status === "Published" ? setTakingExamId(exam._id) : setEditingExamId(exam._id)}
                     >
-                      {exam.status === "Published" ? (<><Play className="w-4 h-4 fill-white" /> Làm bài thi</>) : (<><Edit3 className="w-4 h-4" /> Tiếp tục sửa nháp</>)}
+                      {exam.status === "Published" ? (
+                        <>
+                          <Play className="w-4 h-4 shrink-0 fill-white" strokeWidth={1.75} />
+                          <span>Làm bài thi</span>
+                        </>
+                      ) : (
+                        <>
+                          <PenLine className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                          <span>Tiếp tục sửa nháp</span>
+                        </>
+                      )}
                     </Button>
                     <Button
                       variant="outline"
@@ -718,7 +742,11 @@ export function PrivateSpaceView({ onNavigateTab, userRole = "user", creatorStat
                       className="border-zinc-200 bg-white hover:bg-zinc-50 hover:border-zinc-300 text-zinc-700 rounded-xl h-10 w-10 transition-all duration-200"
                       onClick={() => exam.status === "Published" ? setEditingExamId(exam._id) : setTakingExamId(exam._id)}
                     >
-                      {exam.status === "Published" ? <Edit3 className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                      {exam.status === "Published" ? (
+                        <PenLine className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                      ) : (
+                        <Play className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                      )}
                     </Button>
                   </div>
                 </Card>

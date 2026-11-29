@@ -27,12 +27,10 @@ import {
   Layers, 
   Settings2, 
   FileSpreadsheet, 
-  CheckCircle2, 
   Eye, 
   EyeOff,
-  Image as ImageIcon,
-  Tag,
-  Lightbulb
+  Lightbulb,
+  X
 } from 'lucide-react';
 
 interface FlashcardBuilderProps {
@@ -409,16 +407,20 @@ export const FlashcardBuilder: React.FC<FlashcardBuilderProps> = ({
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight line-clamp-1 text-zinc-900">
                 {deckTitle || 'Tạo Bộ Thẻ Mới'}
               </h1>
-              <Badge variant={isPublished ? 'default' : 'secondary'} className="text-[11px] gap-1 rounded-full border-zinc-200">
-                {isPublished ? <Globe className="w-3 h-3 text-emerald-600" /> : <Lock className="w-3 h-3 text-zinc-500" />}
-                {isPublished ? 'Công khai' : 'Private (Bản nháp)'}
+              <Badge variant={isPublished ? 'default' : 'secondary'} className="text-[11px] inline-flex items-center gap-1.5 rounded-full border-zinc-200">
+                {isPublished ? (
+                  <Globe className="w-3.5 h-3.5 shrink-0 text-zinc-700" strokeWidth={2} />
+                ) : (
+                  <Lock className="w-3.5 h-3.5 shrink-0 text-zinc-500" strokeWidth={2} />
+                )}
+                <span>{isPublished ? 'Công khai' : 'Private (Bản nháp)'}</span>
               </Badge>
               {isDirty && (
-                <span className="w-2 h-2 rounded-full bg-amber-500" title="Chưa lưu thay đổi" />
+                <span className="w-2 h-2 rounded-full bg-zinc-900" title="Chưa lưu thay đổi" />
               )}
             </div>
             <p className="text-xs text-zinc-500">
-              {cards.length} thẻ từ vựng • Cấp độ {deckLevel}
+              {cards.length} thẻ từ vựng | Cấp độ {deckLevel}
             </p>
           </div>
         </div>
@@ -578,14 +580,15 @@ export const FlashcardBuilder: React.FC<FlashcardBuilderProps> = ({
                 <Label className="text-xs font-semibold">Nhãn chủ đề (Tags)</Label>
                 <div className="flex items-center gap-2 flex-wrap">
                   {deckTags.map((tag) => (
-                    <Badge key={tag} variant="secondary" className="gap-1 text-xs">
-                      {tag}
+                    <Badge key={tag} variant="secondary" className="inline-flex items-center gap-1.5 text-xs">
+                      <span>{tag}</span>
                       <button
                         type="button"
                         onClick={() => handleRemoveTag(tag)}
-                        className="text-muted-foreground hover:text-foreground font-bold"
+                        className="text-muted-foreground hover:text-foreground inline-flex items-center justify-center"
+                        title="Xóa tag"
                       >
-                        ×
+                        <X className="w-3 h-3 shrink-0" strokeWidth={2} />
                       </button>
                     </Badge>
                   ))}
@@ -597,8 +600,15 @@ export const FlashcardBuilder: React.FC<FlashcardBuilderProps> = ({
                       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddTag(); } }}
                       className="h-7 w-32 text-xs"
                     />
-                    <Button type="button" variant="outline" size="sm" onClick={handleAddTag} className="h-7 text-xs">
-                      + Thêm tag
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleAddTag}
+                      className="h-7 text-xs inline-flex items-center gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                      <span>Thêm tag</span>
                     </Button>
                   </div>
                 </div>

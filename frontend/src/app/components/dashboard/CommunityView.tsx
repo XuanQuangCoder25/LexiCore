@@ -4,7 +4,6 @@ import { Card, CardContent } from '../ui/card';
 import { Skeleton } from '../ui/skeleton';
 import {
   MessageSquare,
-  Sparkles,
   Loader2,
   RefreshCw,
   Globe,
@@ -138,8 +137,8 @@ export function CommunityView() {
       {/* Tiêu đề trang */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/60 pb-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
-            <MessageSquare className="w-7 h-7 text-primary" />
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground inline-flex items-center gap-2.5">
+            <MessageSquare className="w-7 h-7 shrink-0 text-zinc-900 dark:text-zinc-100" strokeWidth={1.75} />
             <span>Cộng đồng học tập (Community Hub)</span>
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
@@ -150,19 +149,19 @@ export function CommunityView() {
         <Button
           variant="outline"
           size="sm"
-          className="self-start sm:self-auto text-xs gap-1.5 h-8 text-muted-foreground hover:text-foreground"
+          className="self-start sm:self-auto text-xs inline-flex items-center gap-1.5 h-8 text-muted-foreground hover:text-foreground"
           onClick={() => fetchFeed(null, false)}
           disabled={loading}
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${loading ? 'animate-spin' : ''}`} strokeWidth={2} />
           <span>Làm mới</span>
         </Button>
       </div>
 
       {/* Bố cục 3 cột toàn màn hình (Full-Width Responsive 3-Column Layout) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start w-full">
-        {/* CỘT TRÁI: Navigation & Topics (lg: 3 cols, 2xl: 2 cols) */}
-        <div className="lg:col-span-3 2xl:col-span-2 space-y-4">
+        {/* CỘT TRÁI: Navigation & Topics (lg: 3 cols, 2xl: 2 cols) - Giữ cố định khi cuộn */}
+        <div className="lg:col-span-3 2xl:col-span-2 space-y-4 lg:sticky lg:top-0 lg:self-start lg:max-h-[calc(100vh-5.5rem)] lg:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <TopicSidebar
             activeTab={activeTab}
             onTabChange={(tab) => {
@@ -182,16 +181,16 @@ export function CommunityView() {
 
           {/* Banner bộ lọc hiện tại */}
           <div className="flex items-center justify-between text-xs text-muted-foreground px-1 py-0.5">
-            <span className="flex items-center gap-1.5 font-medium">
-              {activeTab === 'all' && <Globe className="w-3.5 h-3.5 text-primary" />}
-              {activeTab === 'friends' && <Users className="w-3.5 h-3.5 text-blue-500" />}
-              {activeTab === 'unanswered' && <HelpCircle className="w-3.5 h-3.5 text-orange-500" />}
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              {activeTab === 'all' && <Globe className="w-3.5 h-3.5 shrink-0 text-zinc-900 dark:text-zinc-100" strokeWidth={2} />}
+              {activeTab === 'friends' && <Users className="w-3.5 h-3.5 shrink-0 text-zinc-700 dark:text-zinc-300" strokeWidth={2} />}
+              {activeTab === 'unanswered' && <HelpCircle className="w-3.5 h-3.5 shrink-0 text-zinc-700 dark:text-zinc-300" strokeWidth={2} />}
               <span>
                 {activeTab === 'all' && 'Bảng tin chung'}
                 {activeTab === 'friends' && 'Bài viết từ bạn bè'}
                 {activeTab === 'unanswered' && 'Câu hỏi chờ giải đáp'}
               </span>
-              <span>·</span>
+              <span>/</span>
               <strong className="text-foreground">{currentTopicLabel}</strong>
             </span>
 
@@ -235,8 +234,8 @@ export function CommunityView() {
               {posts.length === 0 && pinnedPosts.length === 0 ? (
                 <Card className="border-dashed bg-muted/20">
                   <CardContent className="flex flex-col items-center justify-center py-16 text-center space-y-3">
-                    <div className="w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center">
-                      <MessageSquare className="w-6 h-6" />
+                    <div className="w-14 h-14 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 flex items-center justify-center">
+                      <MessageSquare className="w-8 h-8 shrink-0" strokeWidth={1.5} />
                     </div>
                     <div className="space-y-1">
                       <h3 className="font-semibold text-base text-foreground">
@@ -287,8 +286,8 @@ export function CommunityView() {
           )}
         </div>
 
-        {/* CỘT PHẢI: Widgets & Guidelines (xl: 3 cols, 2xl: 3 cols, ẩn trên màn hình vừa) */}
-        <div className="hidden xl:block xl:col-span-3 2xl:col-span-3 space-y-4">
+        {/* CỘT PHẢI: Widgets & Guidelines (xl: 3 cols, 2xl: 3 cols, ẩn trên màn hình vừa) - Giữ cố định khi cuộn */}
+        <div className="hidden xl:block xl:col-span-3 2xl:col-span-3 space-y-4 xl:sticky xl:top-0 xl:self-start xl:max-h-[calc(100vh-5.5rem)] xl:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <RightWidgetSidebar
             onSelectTag={(tag) => {
               const clean = tag.toLowerCase().replace('#', '').trim();

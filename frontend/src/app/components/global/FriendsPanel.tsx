@@ -28,8 +28,8 @@ import {
   Check,
   Flame,
   Loader2,
-  MessageCircle,
-  MoreVertical,
+  MessageSquare,
+  MoreHorizontal,
   Search,
   Swords,
   UserMinus,
@@ -87,7 +87,7 @@ function EmptyState({ icon: Icon, title, hint }: { icon: typeof Users; title: st
   return (
     <div className="flex flex-col items-center justify-center gap-2 px-6 py-12 text-center">
       <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted/60">
-        <Icon className="h-6 w-6 text-muted-foreground/60" />
+        <Icon className="h-8 w-8 text-muted-foreground/60" strokeWidth={1.5} />
       </div>
       <p className="text-sm font-medium">{title}</p>
       {hint && <p className="max-w-[240px] text-xs text-muted-foreground">{hint}</p>}
@@ -212,9 +212,9 @@ export function FriendsPanel({ open, onClose, onChallenge, onMessage }: FriendsP
             <Badge variant="outline" className="h-4 px-1 text-xs">
               Lv {friend.level}
             </Badge>
-            <span className="flex items-center gap-0.5 text-xs text-muted-foreground">
-              <Flame className={`h-3 w-3 ${friend.current_streak > 0 ? "text-orange-400" : ""}`} />
-              {friend.current_streak}d
+            <span className="inline-flex items-center gap-0.5 text-xs text-muted-foreground">
+              <Flame className={`h-3.5 w-3.5 shrink-0 ${friend.current_streak > 0 ? "text-zinc-900 dark:text-zinc-100" : ""}`} strokeWidth={2} />
+              <span>{friend.current_streak}d</span>
             </span>
           </div>
         </div>
@@ -226,28 +226,30 @@ export function FriendsPanel({ open, onClose, onChallenge, onMessage }: FriendsP
             title="Nhắn tin"
             onClick={() => onMessage({ id: friend.id, full_name: friend.full_name, avatar_url: friend.avatar_url })}
           >
-            <MessageCircle className="h-4 w-4" />
+            <MessageSquare className="h-4 w-4 shrink-0" strokeWidth={1.75} />
           </Button>
         )}
         <Button size="sm" variant="outline" className="h-7 px-2" title="Thách đấu" onClick={() => onChallenge(friend)}>
-          <Swords className="h-3.5 w-3.5" />
+          <Swords className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button size="sm" variant="ghost" className="h-7 w-7 p-0" aria-label="Thêm tùy chọn">
-              <MoreVertical className="h-4 w-4" />
+              <MoreHorizontal className="h-4 w-4 shrink-0" strokeWidth={1.75} />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => setConfirm({ type: "remove", user: friend })}>
-              <UserMinus className="mr-2 h-4 w-4" /> Hủy kết bạn
+            <DropdownMenuItem onClick={() => setConfirm({ type: "remove", user: friend })} className="inline-flex items-center gap-2 w-full">
+              <UserMinus className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+              <span>Hủy kết bạn</span>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
-              className="text-destructive focus:text-destructive"
+              className="text-red-600 focus:text-red-600 inline-flex items-center gap-2 w-full"
               onClick={() => setConfirm({ type: "block", user: friend })}
             >
-              <Ban className="mr-2 h-4 w-4" /> Chặn
+              <Ban className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+              <span>Chặn</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

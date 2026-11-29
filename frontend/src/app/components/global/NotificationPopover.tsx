@@ -5,23 +5,37 @@ import { Badge } from "../ui/badge";
 import { ScrollArea } from "../ui/scroll-area";
 import {
   Bell,
+  BellDot,
+  BellOff,
   Swords,
   Brain,
+  CheckCheck,
   CheckCircle2,
   X,
   Flame,
   Clock,
   Info,
+  Megaphone,
   RefreshCw,
   UserCheck,
   UserPlus,
   Gift,
   Tag,
+  type LucideIcon,
 } from "lucide-react";
 import { notificationService, InAppNotification } from "../../services/notification-service";
 import { getChatSocket } from "../../features/social/chat-socket";
 import { toast } from "sonner";
 import { RewardClaimModal } from "./RewardClaimModal";
+
+// Loại bỏ emoji màu (như 🔥, 🎉, 🎁, 🃏...) trong dữ liệu thông báo trả về từ DB để giữ chuẩn Monochrome
+function sanitizeNotificationText(text: string): string {
+  if (!text) return "";
+  return text
+    .replace(/[\p{Extended_Pictographic}\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
 
 // Hàm tính thời gian hiển thị tương đối
 function formatRelativeTime(dateString: string): string {
@@ -69,8 +83,8 @@ export function NotificationPopover() {
         );
 
         brandNewUnread.forEach((n) => {
-          toast(n.title, {
-            description: n.body,
+          toast(sanitizeNotificationText(n.title), {
+            description: sanitizeNotificationText(n.body),
             icon: <Flame className="w-5 h-5 text-zinc-900 dark:text-zinc-100" strokeWidth={1.75} />,
             duration: 8000,
           });
@@ -158,8 +172,8 @@ export function NotificationPopover() {
 
   // Icon theo phân loại thông báo
   const renderIcon = (type: string, isRead: boolean) => {
-    const iconClass = "h-4 w-4";
-    let Icon = Bell;
+    const iconClass = "w-4 h-4 shrink-0";
+    let Icon: LucideIcon = Bell;
 
     if (type === "reminder") {
       Icon = Flame;
@@ -167,6 +181,10 @@ export function NotificationPopover() {
       Icon = Gift;
     } else if (type === "sale") {
       Icon = Tag;
+    } else if (type === "subscription") {
+      Icon = Clock;
+    } else if (type === "system") {
+      Icon = Megaphone;
     } else if (type === "srs") {
       Icon = Brain;
     } else if (type === "challenge") {
@@ -200,7 +218,11 @@ export function NotificationPopover() {
       <Popover open={isOpen} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <Button variant="ghost" size="sm" className="relative h-9 w-9 p-0 rounded-lg">
-          <Bell className="h-4 w-4" />
+          {unreadCount > 0 ? (
+            <BellDot className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+          ) : (
+            <Bell className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+          )}
           {unreadCount > 0 && (
             <span className="absolute -top-0.5 -right-0.5 h-4 min-w-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center animate-pulse">
               {unreadCount > 99 ? "99+" : unreadCount}
@@ -212,11 +234,11 @@ export function NotificationPopover() {
       <PopoverContent className="w-84 sm:w-96 p-0 shadow-2xl border-border" align="end">
         {/* Header Popover */}
         <div className="flex items-center justify-between px-4 py-3 border-b bg-card">
-          <div className="flex items-center gap-2">
-            <Bell className="h-4 w-4 text-primary" />
+          <div className="inline-flex items-center gap-2">
+            <Bell className="w-4 h-4 shrink-0 text-zinc-900 dark:text-zinc-100" strokeWidth={1.75} />
             <span className="font-semibold text-sm">Thông báo</span>
             {unreadCount > 0 && (
-              <Badge variant="default" className="text-[10px] h-4 px-1.5 bg-primary text-primary-foreground font-bold">
+              <Badge variant="default" className="text-[10px] h-4 px-1.5 bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 font-bold">
                 {unreadCount} mới
               </Badge>
             )}
@@ -227,10 +249,11 @@ export function NotificationPopover() {
               <Button
                 variant="ghost"
                 size="sm"
-                className="text-xs h-7 px-2 text-muted-foreground hover:text-foreground font-medium"
+                className="text-xs h-7 px-2 text-muted-foreground hover:text-foreground font-medium inline-flex items-center gap-1.5"
                 onClick={handleMarkAllRead}
               >
-                Đã đọc tất cả
+                <CheckCheck className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                <span>Đã đọc tất cả</span>
               </Button>
             )}
             <Button
@@ -240,7 +263,7 @@ export function NotificationPopover() {
               onClick={fetchNotifications}
               title="Làm mới"
             >
-              <RefreshCw className="h-3 w-3" />
+              <RefreshCw className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
             </Button>
           </div>
         </div>
@@ -250,7 +273,7 @@ export function NotificationPopover() {
           {notifications.length === 0 ? (
             <div className="py-12 text-center text-sm text-muted-foreground space-y-2">
               <div className="w-12 h-12 rounded-full bg-muted/60 flex items-center justify-center mx-auto text-muted-foreground">
-                <Bell className="h-6 w-6 opacity-40" />
+                <BellOff className="w-8 h-8 text-zinc-400" strokeWidth={1.5} />
               </div>
               <p className="font-medium">Chưa có thông báo nào</p>
               <p className="text-xs text-muted-foreground/80 max-w-[200px] mx-auto">
@@ -282,27 +305,27 @@ export function NotificationPopover() {
                               : "font-semibold text-foreground/80"
                           }`}
                         >
-                          {n.title}
+                          {sanitizeNotificationText(n.title)}
                         </p>
                         <button
                           type="button"
-                          className="shrink-0 text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity p-0.5"
+                          className="shrink-0 text-muted-foreground hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity p-0.5"
                           onClick={(e) => handleDismiss(e, n.id, isRead)}
                           title="Xóa thông báo"
                         >
-                          <X className="h-3 w-3" />
+                          <X className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
                         </button>
                       </div>
 
                       <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed line-clamp-2">
-                        {n.body}
+                        {sanitizeNotificationText(n.body)}
                       </p>
 
                       {/* Nút hành động theo loại thông báo (chỉ hiện nút nhận cho thông báo mời nhận quà, không hiện cho biên lai đã nhận) */}
                       {n.type === "reward" && !n.title.toLowerCase().includes("thành công") && (
                         <Button
                           size="sm"
-                          className="h-6 px-2.5 mt-2 text-[11px] gap-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md shadow-sm"
+                          className="h-6 px-2.5 mt-2 text-[11px] inline-flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-white rounded-md shadow-sm"
                           onClick={(e) => {
                             e.stopPropagation();
                             handleMarkRead(n.id, isRead);
@@ -313,7 +336,8 @@ export function NotificationPopover() {
                             setClaimModalOpen(true);
                           }}
                         >
-                          <Gift className="h-3 w-3" /> Nhận quà ngay
+                          <Gift className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                          <span>Nhận quà ngay</span>
                         </Button>
                       )}
 
@@ -321,7 +345,7 @@ export function NotificationPopover() {
                         <Button
                           variant="outline"
                           size="sm"
-                          className="h-6 px-2.5 mt-2 text-[11px] gap-1 text-primary border-primary/30 rounded-md"
+                          className="h-6 px-2.5 mt-2 text-[11px] inline-flex items-center gap-1.5 text-zinc-900 dark:text-zinc-100 border-zinc-300 dark:border-zinc-700 rounded-md"
                           onClick={(e) => {
                             e.stopPropagation();
                             handleMarkRead(n.id, isRead);
@@ -331,18 +355,19 @@ export function NotificationPopover() {
                             );
                           }}
                         >
-                          Xem ưu đãi
+                          <Tag className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                          <span>Xem ưu đãi</span>
                         </Button>
                       )}
 
-                      <div className="flex items-center gap-1.5 mt-1.5 text-[11px] text-muted-foreground font-mono">
-                        <Clock className="w-3 h-3 opacity-60" />
+                      <div className="inline-flex items-center gap-1.5 mt-1.5 text-[11px] text-muted-foreground font-mono">
+                        <Clock className="w-3.5 h-3.5 shrink-0 opacity-60" strokeWidth={2} />
                         <span>{formatRelativeTime(n.created_at)}</span>
                       </div>
                     </div>
 
                     {!isRead && (
-                      <div className="h-2 w-2 rounded-full bg-primary shrink-0 mt-1.5 animate-pulse" />
+                      <div className="h-2 w-2 rounded-full bg-zinc-900 dark:bg-zinc-100 shrink-0 mt-1.5 animate-pulse" />
                     )}
                   </div>
                 );

@@ -8,11 +8,10 @@ import { Avatar, AvatarFallback, AvatarImage } from '../../components/ui/avatar'
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import {
-  MessageCircle,
+  MessageSquare,
   UserPlus,
   Check,
   Clock,
-  Sparkles,
   GraduationCap,
   Shield,
   Loader2,
@@ -104,8 +103,9 @@ export const AuthorPopover: React.FC<AuthorPopoverProps> = ({
                 Cấp độ {author.level}
               </Badge>
               {isOnline && (
-                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
-                  • Đang hoạt động
+                <span className="text-[10px] text-zinc-700 dark:text-zinc-300 font-medium inline-flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                  <span>Đang hoạt động</span>
                 </span>
               )}
             </div>
@@ -115,13 +115,15 @@ export const AuthorPopover: React.FC<AuthorPopoverProps> = ({
         {/* Roles & Info */}
         <div className="flex items-center gap-1.5 flex-wrap">
           {authorRole === 'CONTENT_CREATOR' && (
-            <Badge className="text-[10px] py-0 h-4 bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/30 gap-1 font-medium">
-              <GraduationCap className="w-3 h-3" /> Giảng viên / Creator
+            <Badge className="text-[10px] py-0 h-4 bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 inline-flex items-center gap-1 font-medium">
+              <GraduationCap className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+              <span>Giảng viên / Creator</span>
             </Badge>
           )}
           {authorRole === 'ADMIN' && (
-            <Badge className="text-[10px] py-0 h-4 bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/30 gap-1 font-medium">
-              <Shield className="w-3 h-3" /> Quản trị viên
+            <Badge className="text-[10px] py-0 h-4 bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 inline-flex items-center gap-1 font-medium">
+              <Shield className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+              <span>Quản trị viên</span>
             </Badge>
           )}
         </div>
@@ -133,44 +135,52 @@ export const AuthorPopover: React.FC<AuthorPopoverProps> = ({
             <Button
               variant="default"
               size="sm"
-              className="h-7 text-xs gap-1.5 font-medium"
+              className="h-7 text-xs inline-flex items-center gap-1.5 font-medium"
               onClick={handleOpenChat}
             >
-              <MessageCircle className="w-3.5 h-3.5" />
+              <MessageSquare className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
               <span>Nhắn tin</span>
             </Button>
 
             {/* Nút Kết bạn */}
             {isFriend ? (
-              <Button variant="secondary" size="sm" className="h-7 text-xs gap-1 font-medium text-emerald-600" disabled>
-                <Check className="w-3.5 h-3.5" />
+              <Button variant="secondary" size="sm" className="h-7 text-xs inline-flex items-center gap-1 font-medium text-zinc-900 dark:text-zinc-100" disabled>
+                <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
                 <span>Bạn bè</span>
               </Button>
             ) : isSent ? (
-              <Button variant="outline" size="sm" className="h-7 text-xs gap-1 font-medium text-muted-foreground" disabled>
-                <Clock className="w-3.5 h-3.5" />
+              <Button variant="outline" size="sm" className="h-7 text-xs inline-flex items-center gap-1 font-medium text-muted-foreground" disabled>
+                <Clock className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
                 <span>Đã gửi</span>
               </Button>
             ) : receivedReq ? (
               <Button
                 variant="outline"
                 size="sm"
-                className="h-7 text-xs gap-1 font-medium text-primary border-primary"
+                className="h-7 text-xs inline-flex items-center gap-1 font-medium text-zinc-900 dark:text-zinc-100 border-zinc-400"
                 onClick={handleAcceptFriend}
                 disabled={addingFriend}
               >
-                {addingFriend ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                {addingFriend ? (
+                  <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" strokeWidth={2} />
+                ) : (
+                  <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                )}
                 <span>Đồng ý</span>
               </Button>
             ) : (
               <Button
                 variant="outline"
                 size="sm"
-                className="h-7 text-xs gap-1.5 font-medium"
+                className="h-7 text-xs inline-flex items-center gap-1.5 font-medium"
                 onClick={handleAddFriend}
                 disabled={addingFriend}
               >
-                {addingFriend ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UserPlus className="w-3.5 h-3.5" />}
+                {addingFriend ? (
+                  <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" strokeWidth={2} />
+                ) : (
+                  <UserPlus className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                )}
                 <span>Kết bạn</span>
               </Button>
             )}

@@ -5,7 +5,6 @@ import { Textarea } from '../../components/ui/textarea';
 import { Badge } from '../../components/ui/badge';
 import {
   Heart,
-  MessageCircle,
   Reply,
   Trash2,
   Send,
@@ -275,14 +274,14 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
             </span>
             <Button
               size="sm"
-              className="h-7 px-3 text-xs gap-1.5"
+              className="h-7 px-3 text-xs inline-flex items-center gap-1.5"
               onClick={handleCreateRootComment}
               disabled={submittingRoot || !rootContent.trim()}
             >
               {submittingRoot ? (
-                <Loader2 className="w-3 h-3 animate-spin" />
+                <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" strokeWidth={2} />
               ) : (
-                <Send className="w-3 h-3" />
+                <Send className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
               )}
               <span>Gửi bình luận</span>
             </Button>
@@ -293,7 +292,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
       {/* Danh sách bình luận gốc */}
       {loading ? (
         <div className="py-6 flex justify-center text-muted-foreground">
-          <Loader2 className="w-5 h-5 animate-spin" />
+          <Loader2 className="w-5 h-5 shrink-0 animate-spin" strokeWidth={1.75} />
         </div>
       ) : comments.length === 0 ? (
         <div className="py-4 text-center text-xs text-muted-foreground bg-muted/20 rounded-lg">
@@ -327,7 +326,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
                     <div
                       className={`p-2.5 rounded-xl space-y-1 transition-all ${
                         rootComment.isBestAnswer
-                          ? 'border border-emerald-500/50 bg-emerald-500/10 dark:bg-emerald-500/15 shadow-xs'
+                          ? 'border border-zinc-900/40 dark:border-zinc-100/40 bg-zinc-100/80 dark:bg-zinc-800/80 shadow-xs'
                           : 'bg-muted/40 hover:bg-muted/60'
                       }`}
                     >
@@ -337,13 +336,14 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
                             {rootComment.author.full_name}
                           </span>
                           {rootComment.isCreatorVerified && (
-                            <Badge variant="outline" className="text-[10px] py-0 h-4 border-primary text-primary gap-1">
-                              <CheckCircle2 className="w-3 h-3" /> Giảng viên duyệt
+                            <Badge variant="outline" className="text-[10px] py-0 h-4 border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1">
+                              <CheckCircle2 className="w-3 h-3 shrink-0" strokeWidth={2} />
+                              <span>Giảng viên duyệt</span>
                             </Badge>
                           )}
                           {rootComment.isBestAnswer && (
-                            <Badge className="text-[10px] py-0 h-4 bg-emerald-600 text-white gap-1 font-semibold inline-flex items-center">
-                              <Award className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                            <Badge className="text-[10px] py-0 h-4 bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 gap-1 font-semibold inline-flex items-center">
+                              <Award className="w-3 h-3 shrink-0" strokeWidth={2} />
                               <span>Lời giải hay nhất (+10 Xu, +20 Exp)</span>
                             </Badge>
                           )}
@@ -362,14 +362,15 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
                     <div className="flex items-center gap-3 px-1 text-[11px] text-muted-foreground flex-wrap">
                       <button
                         onClick={() => handleToggleLikeComment(rootComment.id)}
-                        className={`flex items-center gap-1 hover:text-primary transition-colors ${
-                          rootComment.isLiked ? 'text-primary font-semibold' : ''
+                        className={`inline-flex items-center gap-1 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors ${
+                          rootComment.isLiked ? 'text-zinc-900 dark:text-zinc-100 font-semibold' : ''
                         }`}
                       >
                         <Heart
-                          className={`w-3.5 h-3.5 ${
-                            rootComment.isLiked ? 'fill-primary text-primary' : ''
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            rootComment.isLiked ? 'fill-zinc-900 text-zinc-900 dark:fill-zinc-100 dark:text-zinc-100' : ''
                           }`}
+                          strokeWidth={2}
                         />
                         <span>{rootComment.likesCount > 0 ? rootComment.likesCount : 'Thích'}</span>
                       </button>
@@ -381,9 +382,9 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
                             name: rootComment.author.full_name,
                           })
                         }
-                        className="flex items-center gap-1 hover:text-foreground transition-colors"
+                        className="inline-flex items-center gap-1 hover:text-foreground transition-colors"
                       >
-                        <Reply className="w-3.5 h-3.5" />
+                        <Reply className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
                         <span>Trả lời</span>
                       </button>
 
@@ -391,13 +392,13 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
                         <button
                           onClick={() => handleMarkBestAnswer(rootComment.id)}
                           disabled={markingBestAnswerId === rootComment.id}
-                          className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 font-semibold transition-colors bg-emerald-500/10 px-2 py-0.5 rounded-md"
+                          className="inline-flex items-center gap-1 text-zinc-900 dark:text-zinc-100 hover:bg-zinc-200 dark:hover:bg-zinc-700 font-semibold transition-colors bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-md"
                           title="Đánh dấu câu trả lời hay nhất để thưởng +10 Xu & +20 Exp"
                         >
                           {markingBestAnswerId === rootComment.id ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" strokeWidth={2} />
                           ) : (
-                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
                           )}
                           <span>Chọn làm lời giải hay nhất (+10 Xu)</span>
                         </button>
@@ -406,10 +407,10 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
                       {isOwner && (
                         <button
                           onClick={() => handleDeleteComment(rootComment.id)}
-                          className="hover:text-destructive transition-colors ml-auto opacity-0 group-hover:opacity-100"
+                          className="hover:text-red-600 transition-colors ml-auto opacity-0 group-hover:opacity-100"
                           title="Xóa bình luận"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
                         </button>
                       )}
                     </div>
@@ -422,14 +423,14 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="h-6 px-2 text-[11px] text-primary hover:text-primary/90 gap-1"
+                      className="h-6 px-2 text-[11px] text-zinc-900 dark:text-zinc-100 hover:text-zinc-700 inline-flex items-center gap-1"
                       onClick={() => handleLoadReplies(rootComment.id)}
                       disabled={repliesLoading}
                     >
                       {repliesLoading ? (
-                        <Loader2 className="w-3 h-3 animate-spin" />
+                        <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" strokeWidth={2} />
                       ) : (
-                        <ChevronDown className="w-3 h-3" />
+                        <ChevronDown className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
                       )}
                       <span>Xem {rootComment.repliesCount} câu trả lời</span>
                     </Button>
@@ -463,7 +464,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
 
                               <p className="text-foreground/90 leading-relaxed text-xs">
                                 {reply.replyToUser && (
-                                  <span className="font-medium text-primary mr-1">
+                                  <span className="font-semibold text-zinc-900 dark:text-zinc-100 mr-1">
                                     @{reply.replyToUser.full_name}
                                   </span>
                                 )}
@@ -476,14 +477,15 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
                                 onClick={() =>
                                   handleToggleLikeComment(reply.id, true, rootComment.id)
                                 }
-                                className={`flex items-center gap-1 hover:text-primary transition-colors ${
-                                  reply.isLiked ? 'text-primary font-semibold' : ''
+                                className={`inline-flex items-center gap-1 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors ${
+                                  reply.isLiked ? 'text-zinc-900 dark:text-zinc-100 font-semibold' : ''
                                 }`}
                               >
                                 <Heart
-                                  className={`w-3 h-3 ${
-                                    reply.isLiked ? 'fill-primary text-primary' : ''
+                                  className={`w-3 h-3 shrink-0 ${
+                                    reply.isLiked ? 'fill-zinc-900 text-zinc-900 dark:fill-zinc-100 dark:text-zinc-100' : ''
                                   }`}
+                                  strokeWidth={2}
                                 />
                                 <span>{reply.likesCount > 0 ? reply.likesCount : 'Thích'}</span>
                               </button>
@@ -505,9 +507,9 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
                                   onClick={() =>
                                     handleDeleteComment(reply.id, true, rootComment.id)
                                   }
-                                  className="hover:text-destructive transition-colors ml-auto opacity-0 group-hover:opacity-100"
+                                  className="hover:text-red-600 transition-colors ml-auto opacity-0 group-hover:opacity-100"
                                 >
-                                  <Trash2 className="w-3 h-3" />
+                                  <Trash2 className="w-3 h-3 shrink-0" strokeWidth={2} />
                                 </button>
                               )}
                             </div>
