@@ -159,7 +159,7 @@ export function ArenaView({ initialPendingMatch, onClearPendingMatch, initialTab
     setGameOverData({ ...data, matchType: resolvedType });
     setActiveScreen('result');
 
-    if (resolvedType !== 'RANK') {
+    if (resolvedType !== 'RANK' || (data.isDevBot && !data.devSaveToDb)) {
       setPendingRankChange(null);
       return;
     }
@@ -256,6 +256,7 @@ export function ArenaView({ initialPendingMatch, onClearPendingMatch, initialTab
         /* ── MÀN HÌNH GAMEPLAY ĐẤU TRƯỜNG (FE-6) ── */
         <ArenaGameplay
           matchData={activeMatchData}
+          isAdmin={profile?.user?.role?.toLowerCase() === 'admin'}
           onExitMatch={handleExitMatch}
           onMatchCancelled={() => {
             setActiveScreen('lobby');

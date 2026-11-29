@@ -45,6 +45,7 @@ export interface SaveMatchTransactionParams {
     p1Rank?: ArenaRank;
     p2Rank?: ArenaRank;
     matchType?: ArenaMatchType;
+    isDevBot?: boolean;
     totalQuestions: number;
     timeLimitSec: number;
     startedAt: string; // ISO hoặc SQL timestamp string
@@ -309,6 +310,7 @@ export async function saveMatchTransaction(params: SaveMatchTransactionParams): 
         const hasHighest = await checkHighestRankCol(connection);
 
         const matchType = params.matchType || 'RANK';
+        const skipP2DbWrite = Boolean(params.isDevBot) || player2Id.startsWith('bot-');
 
         if (matchType === 'RANK') {
             // 1. Cập nhật Wallets cho Player 1 (chế độ Rank)
@@ -382,110 +384,135 @@ export async function saveMatchTransaction(params: SaveMatchTransactionParams): 
                 );
             }
 
-            // 2. Cập nhật Wallets cho Player 2 (chế độ Rank)
-            const p2IsWin = result === 'P2_WIN' ? 1 : 0;
-            const p2IsLoss = result === 'P1_WIN' ? 1 : 0;
-            const p2IsDraw = result === 'DRAW' ? 1 : 0;
+            if (!skipP2DbWrite) {
+                // 2. Cập nhật Wallets cho Player 2 (chế độ Rank)
+                const p2IsWin = result === 'P2_WIN' ? 1 : 0;
+                const p2IsLoss = result === 'P1_WIN' ? 1 : 0;
+                const p2IsDraw = result === 'DRAW' ? 1 : 0;
 
-            if (hasHighest) {
+                if (hasHighest) {
+                    await connection.execute(
+                        `UPDATE wallets SET
+                            arena_rank = ?,
+                            arena_highest_rank = ?,
+                            rank_point = ?,
+                            leaderboard_point = ?,
+                            coin_balance = coin_balance + ?,
+                            exp = ?,
+                            level = ?,
+                            arena_current_win_streak = ?,
+                            arena_longest_win_streak = GREATEST(COALESCE(arena_longest_win_streak, 0), ?),
+                            arena_total_wins = arena_total_wins + ?,
+                            arena_total_losses = arena_total_losses + ?,
+                            arena_total_draws = arena_total_draws + ?,
+                            arena_total_matches = arena_total_matches + 1
+                         WHERE user_id = ?`,
+                        [
+                            p2.progression.newRank,
+                            p2HighestRank,
+                            p2.progression.newRankPoint,
+                            p2.progression.newLeaderboardPoint,
+                            p2Rewards.coins,
+                            p2LevelCalc.newExp,
+                            p2LevelCalc.newLevel,
+                            p2.winStreak,
+                            p2.winStreak,
+                            p2IsWin,
+                            p2IsLoss,
+                            p2IsDraw,
+                            player2Id,
+                        ]
+                    );
+                } else {
+                    await connection.execute(
+                        `UPDATE wallets SET
+                            arena_rank = ?,
+                            rank_point = ?,
+                            leaderboard_point = ?,
+                            coin_balance = coin_balance + ?,
+                            exp = ?,
+                            level = ?,
+                            arena_current_win_streak = ?,
+                            arena_longest_win_streak = GREATEST(COALESCE(arena_longest_win_streak, 0), ?),
+                            arena_total_wins = arena_total_wins + ?,
+                            arena_total_losses = arena_total_losses + ?,
+                            arena_total_draws = arena_total_draws + ?,
+                            arena_total_matches = arena_total_matches + 1
+                         WHERE user_id = ?`,
+                        [
+                            p2.progression.newRank,
+                            p2.progression.newRankPoint,
+                            p2.progression.newLeaderboardPoint,
+                            p2Rewards.coins,
+                            p2LevelCalc.newExp,
+                            p2LevelCalc.newLevel,
+                            p2.winStreak,
+                            p2.winStreak,
+                            p2IsWin,
+                            p2IsLoss,
+                            p2IsDraw,
+                            player2Id,
+                        ]
+                    );
+                }
+            }
+
+            // Ghi lịch sử giao dịch thưởng Coin (chỉ Rank)
+            if (skipP2DbWrite) {
                 await connection.execute(
-                    `UPDATE wallets SET
-                        arena_rank = ?,
-                        arena_highest_rank = ?,
-                        rank_point = ?,
-                        leaderboard_point = ?,
-                        coin_balance = coin_balance + ?,
-                        exp = ?,
-                        level = ?,
-                        arena_current_win_streak = ?,
-                        arena_longest_win_streak = GREATEST(COALESCE(arena_longest_win_streak, 0), ?),
-                        arena_total_wins = arena_total_wins + ?,
-                        arena_total_losses = arena_total_losses + ?,
-                        arena_total_draws = arena_total_draws + ?,
-                        arena_total_matches = arena_total_matches + 1
-                     WHERE user_id = ?`,
+                    `INSERT INTO billing_transactions (id, user_id, amount, transaction_type, metadata)
+                     VALUES (?, ?, ?, 'PVP_REWARD', ?)`,
                     [
-                        p2.progression.newRank,
-                        p2HighestRank,
-                        p2.progression.newRankPoint,
-                        p2.progression.newLeaderboardPoint,
-                        p2Rewards.coins,
-                        p2LevelCalc.newExp,
-                        p2LevelCalc.newLevel,
-                        p2.winStreak,
-                        p2.winStreak,
-                        p2IsWin,
-                        p2IsLoss,
-                        p2IsDraw,
-                        player2Id,
+                        uuidv4(),
+                        player1Id,
+                        p1Rewards.coins,
+                        JSON.stringify({
+                            match_id: matchId,
+                            match_type: 'RANK',
+                            result: p1ResultType,
+                            coins: p1Rewards.coins,
+                            exp: p1Rewards.exp,
+                            rank_delta: p1.progression.rankPointDelta,
+                            leveled_up: p1LevelCalc.leveledUp,
+                            new_level: p1LevelCalc.newLevel,
+                            dev_bot: true,
+                        }),
                     ]
                 );
             } else {
                 await connection.execute(
-                    `UPDATE wallets SET
-                        arena_rank = ?,
-                        rank_point = ?,
-                        leaderboard_point = ?,
-                        coin_balance = coin_balance + ?,
-                        exp = ?,
-                        level = ?,
-                        arena_current_win_streak = ?,
-                        arena_longest_win_streak = GREATEST(COALESCE(arena_longest_win_streak, 0), ?),
-                        arena_total_wins = arena_total_wins + ?,
-                        arena_total_losses = arena_total_losses + ?,
-                        arena_total_draws = arena_total_draws + ?,
-                        arena_total_matches = arena_total_matches + 1
-                     WHERE user_id = ?`,
+                    `INSERT INTO billing_transactions (id, user_id, amount, transaction_type, metadata)
+                     VALUES (?, ?, ?, 'PVP_REWARD', ?), (?, ?, ?, 'PVP_REWARD', ?)`,
                     [
-                        p2.progression.newRank,
-                        p2.progression.newRankPoint,
-                        p2.progression.newLeaderboardPoint,
-                        p2Rewards.coins,
-                        p2LevelCalc.newExp,
-                        p2LevelCalc.newLevel,
-                        p2.winStreak,
-                        p2.winStreak,
-                        p2IsWin,
-                        p2IsLoss,
-                        p2IsDraw,
+                        uuidv4(),
+                        player1Id,
+                        p1Rewards.coins,
+                        JSON.stringify({
+                            match_id: matchId,
+                            match_type: 'RANK',
+                            result: p1ResultType,
+                            coins: p1Rewards.coins,
+                            exp: p1Rewards.exp,
+                            rank_delta: p1.progression.rankPointDelta,
+                            leveled_up: p1LevelCalc.leveledUp,
+                            new_level: p1LevelCalc.newLevel,
+                        }),
+                        uuidv4(),
                         player2Id,
+                        p2Rewards.coins,
+                        JSON.stringify({
+                            match_id: matchId,
+                            match_type: 'RANK',
+                            result: p2ResultType,
+                            coins: p2Rewards.coins,
+                            exp: p2Rewards.exp,
+                            rank_delta: p2.progression.rankPointDelta,
+                            leveled_up: p2LevelCalc.leveledUp,
+                            new_level: p2LevelCalc.newLevel,
+                        }),
                     ]
                 );
             }
-
-            // Ghi lịch sử giao dịch thưởng Coin (chỉ Rank)
-            await connection.execute(
-                `INSERT INTO billing_transactions (id, user_id, amount, transaction_type, metadata)
-                 VALUES (?, ?, ?, 'PVP_REWARD', ?), (?, ?, ?, 'PVP_REWARD', ?)`,
-                [
-                    uuidv4(),
-                    player1Id,
-                    p1Rewards.coins,
-                    JSON.stringify({
-                        match_id: matchId,
-                        match_type: 'RANK',
-                        result: p1ResultType,
-                        coins: p1Rewards.coins,
-                        exp: p1Rewards.exp,
-                        rank_delta: p1.progression.rankPointDelta,
-                        leveled_up: p1LevelCalc.leveledUp,
-                        new_level: p1LevelCalc.newLevel,
-                    }),
-                    uuidv4(),
-                    player2Id,
-                    p2Rewards.coins,
-                    JSON.stringify({
-                        match_id: matchId,
-                        match_type: 'RANK',
-                        result: p2ResultType,
-                        coins: p2Rewards.coins,
-                        exp: p2Rewards.exp,
-                        rank_delta: p2.progression.rankPointDelta,
-                        leveled_up: p2LevelCalc.leveledUp,
-                        new_level: p2LevelCalc.newLevel,
-                    }),
-                ]
-            );
         } else if (matchType === 'NORMAL') {
             // Chế độ Đấu Thường: Cộng Coin & EXP, cập nhật Level nhưng KHÔNG đổi Rank và RP/LP
             await connection.execute(
@@ -498,128 +525,167 @@ export async function saveMatchTransaction(params: SaveMatchTransactionParams): 
                 [p1Rewards.coins, p1LevelCalc.newExp, p1LevelCalc.newLevel, player1Id]
             );
 
-            await connection.execute(
-                `UPDATE wallets SET
-                    coin_balance = coin_balance + ?,
-                    exp = ?,
-                    level = ?,
-                    arena_total_matches = arena_total_matches + 1
-                 WHERE user_id = ?`,
-                [p2Rewards.coins, p2LevelCalc.newExp, p2LevelCalc.newLevel, player2Id]
-            );
-
-            // Ghi lịch sử giao dịch thưởng Coin (Đấu Thường)
-            await connection.execute(
-                `INSERT INTO billing_transactions (id, user_id, amount, transaction_type, metadata)
-                 VALUES (?, ?, ?, 'PVP_REWARD', ?), (?, ?, ?, 'PVP_REWARD', ?)`,
-                [
-                    uuidv4(),
-                    player1Id,
-                    p1Rewards.coins,
-                    JSON.stringify({
-                        match_id: matchId,
-                        match_type: 'NORMAL',
-                        result: p1ResultType,
-                        coins: p1Rewards.coins,
-                        exp: p1Rewards.exp,
-                        rank_delta: 0,
-                        leveled_up: p1LevelCalc.leveledUp,
-                        new_level: p1LevelCalc.newLevel,
-                    }),
-                    uuidv4(),
-                    player2Id,
-                    p2Rewards.coins,
-                    JSON.stringify({
-                        match_id: matchId,
-                        match_type: 'NORMAL',
-                        result: p2ResultType,
-                        coins: p2Rewards.coins,
-                        exp: p2Rewards.exp,
-                        rank_delta: 0,
-                        leveled_up: p2LevelCalc.leveledUp,
-                        new_level: p2LevelCalc.newLevel,
-                    }),
-                ]
-            );
-        }
-        // Nếu là FRIENDLY: 0 Coin, 0 EXP, 0 RP -> hoàn toàn không cập nhật ví hay giao dịch!
-
-        // Ghi record vào arena_matches
-        await ensureMatchRankColumns(connection);
-
-        const p1PointsDelta = matchType === 'RANK' ? p1.progression.rankPointDelta : 0;
-        const p2PointsDelta = matchType === 'RANK' ? p2.progression.rankPointDelta : 0;
-        const p1RankToSave = params.p1Rank || (matchType === 'RANK' ? p1.progression.newRank : 'BRONZE');
-        const p2RankToSave = params.p2Rank || (matchType === 'RANK' ? p2.progression.newRank : 'BRONZE');
-
-        await connection.execute(
-            `INSERT INTO arena_matches (
-                id, player1_id, player2_id, topic, rank_snapshot, match_type,
-                p1_rank, p2_rank,
-                total_questions, time_limit_sec,
-                p1_correct, p1_time_used_ms,
-                p2_correct, p2_time_used_ms,
-                winner_id, result,
-                p1_points_change, p2_points_change,
-                started_at, ended_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [
-                matchId,
-                player1Id,
-                player2Id,
-                topic || 'general',
-                rankSnapshot,
-                matchType,
-                p1RankToSave,
-                p2RankToSave,
-                totalQuestions,
-                timeLimitSec,
-                p1.correct,
-                p1.timeMs,
-                p2.correct,
-                p2.timeMs,
-                winnerId,
-                result,
-                p1PointsDelta,
-                p2PointsDelta,
-                startedAt,
-                endedAt,
-            ]
-        );
-
-        // 4. Bulk insert 25 câu hỏi chi tiết vào arena_match_words
-        if (words.length > 0) {
-            const placeholders = words.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
-            const flatValues: any[] = [];
-
-            for (const w of words) {
-                flatValues.push(
-                    uuidv4(),
-                    matchId,
-                    w.wordId,
-                    w.orderIndex,
-                    w.p1Answer,
-                    w.p1Correct ? 1 : 0,
-                    w.p1TimeMs,
-                    w.p2Answer,
-                    w.p2Correct ? 1 : 0,
-                    w.p2TimeMs
+            if (!skipP2DbWrite) {
+                await connection.execute(
+                    `UPDATE wallets SET
+                        coin_balance = coin_balance + ?,
+                        exp = ?,
+                        level = ?,
+                        arena_total_matches = arena_total_matches + 1
+                     WHERE user_id = ?`,
+                    [p2Rewards.coins, p2LevelCalc.newExp, p2LevelCalc.newLevel, player2Id]
                 );
             }
 
-            await connection.execute(
-                `INSERT INTO arena_match_words (
-                    id, match_id, word_id, order_index,
-                    p1_answer, p1_correct, p1_time_ms,
-                    p2_answer, p2_correct, p2_time_ms
-                ) VALUES ${placeholders}`,
-                flatValues
+            // Ghi lịch sử giao dịch thưởng Coin (Đấu Thường)
+            if (skipP2DbWrite) {
+                await connection.execute(
+                    `INSERT INTO billing_transactions (id, user_id, amount, transaction_type, metadata)
+                     VALUES (?, ?, ?, 'PVP_REWARD', ?)`,
+                    [
+                        uuidv4(),
+                        player1Id,
+                        p1Rewards.coins,
+                        JSON.stringify({
+                            match_id: matchId,
+                            match_type: 'NORMAL',
+                            result: p1ResultType,
+                            coins: p1Rewards.coins,
+                            exp: p1Rewards.exp,
+                            rank_delta: 0,
+                            leveled_up: p1LevelCalc.leveledUp,
+                            new_level: p1LevelCalc.newLevel,
+                            dev_bot: true,
+                        }),
+                    ]
+                );
+            } else {
+                await connection.execute(
+                    `INSERT INTO billing_transactions (id, user_id, amount, transaction_type, metadata)
+                     VALUES (?, ?, ?, 'PVP_REWARD', ?), (?, ?, ?, 'PVP_REWARD', ?)`,
+                    [
+                        uuidv4(),
+                        player1Id,
+                        p1Rewards.coins,
+                        JSON.stringify({
+                            match_id: matchId,
+                            match_type: 'NORMAL',
+                            result: p1ResultType,
+                            coins: p1Rewards.coins,
+                            exp: p1Rewards.exp,
+                            rank_delta: 0,
+                            leveled_up: p1LevelCalc.leveledUp,
+                            new_level: p1LevelCalc.newLevel,
+                        }),
+                        uuidv4(),
+                        player2Id,
+                        p2Rewards.coins,
+                        JSON.stringify({
+                            match_id: matchId,
+                            match_type: 'NORMAL',
+                            result: p2ResultType,
+                            coins: p2Rewards.coins,
+                            exp: p2Rewards.exp,
+                            rank_delta: 0,
+                            leveled_up: p2LevelCalc.leveledUp,
+                            new_level: p2LevelCalc.newLevel,
+                        }),
+                    ]
+                );
+            }
+        }
+        // Nếu là FRIENDLY: 0 Coin, 0 EXP, 0 RP -> hoàn toàn không cập nhật ví hay giao dịch!
+
+        // Chỉ ghi arena_matches khi cả P1 và P2 đều tồn tại trong bảng users (tránh lỗi FK với bot ảo)
+        let canRecordMatchHistory = !skipP2DbWrite;
+        if (skipP2DbWrite) {
+            const [p2UserRows] = await connection.execute(
+                `SELECT id FROM users WHERE id = ? LIMIT 1`,
+                [player2Id]
             );
+            canRecordMatchHistory = Array.isArray(p2UserRows) && p2UserRows.length > 0;
+        }
+
+        if (canRecordMatchHistory) {
+            // Ghi record vào arena_matches
+            await ensureMatchRankColumns(connection);
+
+            const p1PointsDelta = matchType === 'RANK' ? p1.progression.rankPointDelta : 0;
+            const p2PointsDelta = matchType === 'RANK' ? p2.progression.rankPointDelta : 0;
+            const p1RankToSave = params.p1Rank || (matchType === 'RANK' ? p1.progression.newRank : 'BRONZE');
+            const p2RankToSave = params.p2Rank || (matchType === 'RANK' ? p2.progression.newRank : 'BRONZE');
+
+            await connection.execute(
+                `INSERT INTO arena_matches (
+                    id, player1_id, player2_id, topic, rank_snapshot, match_type,
+                    p1_rank, p2_rank,
+                    total_questions, time_limit_sec,
+                    p1_correct, p1_time_used_ms,
+                    p2_correct, p2_time_used_ms,
+                    winner_id, result,
+                    p1_points_change, p2_points_change,
+                    started_at, ended_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                [
+                    matchId,
+                    player1Id,
+                    player2Id,
+                    topic || 'general',
+                    rankSnapshot,
+                    matchType,
+                    p1RankToSave,
+                    p2RankToSave,
+                    totalQuestions,
+                    timeLimitSec,
+                    p1.correct,
+                    p1.timeMs,
+                    p2.correct,
+                    p2.timeMs,
+                    winnerId,
+                    result,
+                    p1PointsDelta,
+                    p2PointsDelta,
+                    startedAt,
+                    endedAt,
+                ]
+            );
+
+            // 4. Bulk insert 25 câu hỏi chi tiết vào arena_match_words
+            if (words.length > 0) {
+                const placeholders = words.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
+                const flatValues: any[] = [];
+
+                for (const w of words) {
+                    flatValues.push(
+                        uuidv4(),
+                        matchId,
+                        w.wordId,
+                        w.orderIndex,
+                        w.p1Answer,
+                        w.p1Correct ? 1 : 0,
+                        w.p1TimeMs,
+                        w.p2Answer,
+                        w.p2Correct ? 1 : 0,
+                        w.p2TimeMs
+                    );
+                }
+
+                await connection.execute(
+                    `INSERT INTO arena_match_words (
+                        id, match_id, word_id, order_index,
+                        p1_answer, p1_correct, p1_time_ms,
+                        p2_answer, p2_correct, p2_time_ms
+                    ) VALUES ${placeholders}`,
+                    flatValues
+                );
+            }
         }
 
         // Trừ các Booster đã kích hoạt và thực sự phát huy tác dụng trong trận đấu (1 item = 1 trận)
         await consumePlayerBoosters(connection, player1Id, p1.consumedBoosters);
-        await consumePlayerBoosters(connection, player2Id, p2.consumedBoosters);
+        if (!skipP2DbWrite) {
+            await consumePlayerBoosters(connection, player2Id, p2.consumedBoosters);
+        }
 
         // Commit transaction thành công
         await connection.commit();

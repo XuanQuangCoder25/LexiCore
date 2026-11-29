@@ -11,6 +11,7 @@ import {
   BookOpen,
   Gamepad2,
   Users,
+  Bot,
 } from 'lucide-react';
 import { UserArenaProfile, getRankBadgeUrl, formatTopicName } from '../../../services/arena-service';
 import { arenaSocketService, MatchedPayload, ArenaPlayerInfo } from '../../../services/arena-socket.service';
@@ -44,6 +45,7 @@ export const ArenaMatchmakingModal: React.FC<ArenaMatchmakingModalProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
   const [isFlippingBack, setIsFlippingBack] = useState<boolean>(false);
+  const [startingDevBot, setStartingDevBot] = useState<boolean>(false);
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const readyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -85,6 +87,7 @@ export const ArenaMatchmakingModal: React.FC<ArenaMatchmakingModalProps> = ({
       setErrorMessage(null);
       setNoticeMessage(null);
       setIsFlippingBack(false);
+      setStartingDevBot(false);
       hasTriggeredReadyRef.current = false;
       if (timerRef.current) clearInterval(timerRef.current);
       if (readyTimerRef.current) clearInterval(readyTimerRef.current);
@@ -134,6 +137,7 @@ export const ArenaMatchmakingModal: React.FC<ArenaMatchmakingModalProps> = ({
     // 2. Khi tìm thấy đối thủ
     const handleMatched = (data: MatchedPayload) => {
       console.log('[Matchmaking UI] Ghép trận thành công:', data);
+      setStartingDevBot(false);
       setMatchedData(data);
       setStage('MATCHED');
       setP1Ready(false);
@@ -203,6 +207,7 @@ export const ArenaMatchmakingModal: React.FC<ArenaMatchmakingModalProps> = ({
     };
 
     const handleMatchError = ({ message }: { message: string }) => {
+      setStartingDevBot(false);
       setErrorMessage(message);
     };
 
@@ -260,6 +265,34 @@ export const ArenaMatchmakingModal: React.FC<ArenaMatchmakingModalProps> = ({
     if (!matchedData || p1Ready) return;
     setP1Ready(true);
     arenaSocketService.ready(matchedData.roomId);
+  };
+
+  // Kiểm tra quyền Admin chặt chẽ cho Dev Mode
+  let isAdmin = currentUserProfile?.user?.role?.toLowerCase() === 'admin';
+  if (!isAdmin) {
+    try {
+      const rawUser = localStorage.getItem('user');
+      if (rawUser) {
+        const parsed = JSON.parse(rawUser);
+        if (parsed?.role?.toLowerCase() === 'admin') {
+          isAdmin = true;
+        }
+      }
+    } catch {
+      // Bỏ qua lỗi đọc localStorage
+    }
+  }
+
+  const handleStartDevBotMatch = () => {
+    if (!isAdmin || startingDevBot || resolvedMode === 'FRIENDLY') return;
+    setErrorMessage(null);
+    setStartingDevBot(true);
+    arenaSocketService.devFindMatch({
+      matchType: resolvedMode === 'NORMAL' ? 'NORMAL' : 'RANK',
+      saveToDb: false,
+      botSpeedMs: 6000,
+      botAccuracy: 75,
+    });
   };
 
   if (!isOpen) return null;
@@ -517,8 +550,10 @@ export const ArenaMatchmakingModal: React.FC<ArenaMatchmakingModalProps> = ({
             >
               <div className="w-full rounded-2xl border-2 border-amber-500/50 bg-card shadow-[0_0_30px_rgba(245,158,11,0.15)] p-5 flex flex-col items-center text-center justify-between min-h-[360px] relative transition-transform duration-200 hover:scale-105">
                 <div className="w-full flex items-center justify-between text-[11px] font-bold text-muted-foreground">
-                  <span className="text-amber-500 font-black uppercase">P2 (Đối thủ)</span>
-                  <span>{opponent?.rank_point || 0} LP</span>
+                  <span className="text-amber-500 font-black uppercase">
+                    {matchedData?.isDevBot ? 'P2 (Bot Dev)' : 'P2 (Đối thủ)'}
+                  </span>
+                  <span>{opponent?.leaderboard_point ?? opponent?.rank_point ?? 0} LP</span>
                 </div>
 
                 {/* Avatar & Badge Đối thủ */}
@@ -572,8 +607,8 @@ export const ArenaMatchmakingModal: React.FC<ArenaMatchmakingModalProps> = ({
 
         </div>
 
-        {/* ── FOOTER: NÚT HỦY TÌM TRẬN & TOOL TEST MOCK ── */}
-        <div className="flex flex-col items-center gap-3 w-full max-w-md pt-2">
+        {/* ── FOOTER: NÚT HỦY TÌM TRẬN & ADMIN DEV MODE ── */}
+        <div className="flex flex-col items-center gap-2.5 w-full max-w-md pt-2">
           {stage === 'SEARCHING' && (
             <Button
               onClick={handleCancel}
@@ -583,6 +618,22 @@ export const ArenaMatchmakingModal: React.FC<ArenaMatchmakingModalProps> = ({
             >
               <X className="w-4 h-4 mr-1.5" />
               {errorMessage ? 'ĐÓNG' : 'HỦY TÌM TRẬN'}
+            </Button>
+          )}
+
+          {isAdmin && stage === 'SEARCHING' && resolvedMode !== 'FRIENDLY' && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={startingDevBot}
+              onClick={handleStartDevBotMatch}
+              className="h-9 px-4 rounded-xl border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 font-bold text-xs transition-all"
+            >
+              <Bot className="w-3.5 h-3.5 mr-1.5" />
+              {startingDevBot
+                ? 'Dev Mode: Đang khởi tạo...'
+                : `Dev Mode: Đấu Bot (${resolvedMode === 'NORMAL' ? 'Đấu Thường' : 'Xếp Hạng'})`}
             </Button>
           )}
         </div>

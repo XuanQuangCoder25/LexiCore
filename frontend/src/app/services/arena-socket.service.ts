@@ -18,6 +18,10 @@ export interface MatchedPayload {
   roomId: string;
   matchType?: 'RANK' | 'NORMAL' | 'FRIENDLY';
   topic?: string;
+  isDevBot?: boolean;
+  devSaveToDb?: boolean;
+  botSpeedMs?: number;
+  botAccuracy?: number;
   me: ArenaPlayerInfo;
   opponent: ArenaPlayerInfo;
   questions: any[];
@@ -107,6 +111,8 @@ export interface MatchReviewWord {
 export interface GameOverPayload {
   roomId: string;
   matchType?: 'RANK' | 'NORMAL' | 'FRIENDLY';
+  isDevBot?: boolean;
+  devSaveToDb?: boolean;
   result: 'P1_WIN' | 'P2_WIN' | 'DRAW';
   winnerId: string | null;
   reason: 'ALL_COMPLETED' | 'TIMEOUT' | 'SURRENDER';
@@ -209,6 +215,36 @@ class ArenaSocketService {
   public findMatch(matchType: 'RANK' | 'NORMAL' = 'RANK'): void {
     const s = this.connect();
     s.emit('arena:find_match', { matchType });
+  }
+
+  public devFindMatch(options: {
+    matchType?: 'RANK' | 'NORMAL';
+    saveToDb?: boolean;
+    botSpeedMs?: number;
+    botAccuracy?: number;
+  }): void {
+    const s = this.connect();
+    s.emit('arena:dev_find_match', options);
+  }
+
+  public sendDevControl(
+    roomId: string,
+    action:
+      | 'TOGGLE_PAUSE_BOT'
+      | 'SET_BOT_SPEED'
+      | 'BOT_STEP'
+      | 'FORCE_OUTCOME'
+      | 'FORCE_TIMEOUT'
+      | 'JUMP_TO_WAITING',
+    payload?: {
+      botSpeedMs?: number;
+      forcedCorrect?: boolean;
+      outcome?: 'WIN' | 'LOSS' | 'DRAW';
+    }
+  ): void {
+    if (this.socket && roomId) {
+      this.socket.emit('arena:dev_control', { roomId, action, ...(payload || {}) });
+    }
   }
 
   public friendlyInvite(data: { targetUserId?: string; targetUsername?: string; isRematch?: boolean }): void {

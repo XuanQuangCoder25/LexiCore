@@ -9,6 +9,15 @@ import {
   Hourglass,
   BookOpen,
   CheckCircle2,
+  Bot,
+  Wrench,
+  Pause,
+  Play,
+  Eye,
+  EyeOff,
+  ChevronDown,
+  ChevronUp,
+  SkipForward,
 } from 'lucide-react';
 import {
   MatchedPayload,
@@ -30,6 +39,7 @@ interface QuestionItem {
 
 export interface ArenaGameplayProps {
   matchData: MatchedPayload | null;
+  isAdmin?: boolean;
   onExitMatch: () => void;
   onMatchCancelled?: () => void;
   onFinishMatch?: () => void;
@@ -38,6 +48,7 @@ export interface ArenaGameplayProps {
 
 export const ArenaGameplay: React.FC<ArenaGameplayProps> = ({
   matchData,
+  isAdmin = false,
   onExitMatch,
   onMatchCancelled,
   onFinishMatch,
@@ -74,6 +85,32 @@ export const ArenaGameplay: React.FC<ArenaGameplayProps> = ({
     'idle' | 'correct' | 'wrong'
   >('idle');
   const [streakNotice, setStreakNotice] = useState<string | null>(null);
+
+  // Admin Dev Mode Console State (chỉ bật khi Admin đấu giả lập với Bot)
+  let hasAdminLocalRole = Boolean(isAdmin);
+  if (!hasAdminLocalRole) {
+    try {
+      const rawUser = localStorage.getItem('user');
+      if (rawUser) {
+        const parsed = JSON.parse(rawUser);
+        if (parsed?.role?.toLowerCase() === 'admin') {
+          hasAdminLocalRole = true;
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+  const isDevBotMatch = Boolean(
+    hasAdminLocalRole && (matchData?.isDevBot || matchData?.opponent?.id === 'bot-lexi-ai')
+  );
+  const [devPanelOpen, setDevPanelOpen] = useState<boolean>(true);
+  const [botPaused, setBotPaused] = useState<boolean>(false);
+  const [botSpeedMs, setBotSpeedMs] = useState<number>(matchData?.botSpeedMs || 6000);
+  const [showAnswerHint, setShowAnswerHint] = useState<boolean>(false);
+  const [riggingOutcome, setRiggingOutcome] = useState<'WIN' | 'LOSS' | 'DRAW' | null>(null);
+  const [jumpingWaiting, setJumpingWaiting] = useState<boolean>(false);
+  const devCountdownTimeoutRef = useRef<boolean>(false);
 
   // Danh sách câu hỏi (nhận trực tiếp từ máy chủ thi đấu)
   const questions: QuestionItem[] =
@@ -181,6 +218,10 @@ export const ArenaGameplay: React.FC<ArenaGameplayProps> = ({
       setTimeLeft((prev) => {
         if (prev <= 1) {
           clearInterval(timer);
+          if (isDevBotMatch && devCountdownTimeoutRef.current && matchData?.roomId) {
+            devCountdownTimeoutRef.current = false;
+            arenaSocketService.sendDevControl(matchData.roomId, 'FORCE_TIMEOUT');
+          }
           onFinishMatch?.();
           return 0;
         }
@@ -189,7 +230,7 @@ export const ArenaGameplay: React.FC<ArenaGameplayProps> = ({
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [onFinishMatch]);
+  }, [onFinishMatch, isDevBotMatch, matchData?.roomId]);
 
   // Lắng nghe điểm số thật của đối thủ từ Socket trong trận PvP thời gian thực
   useEffect(() => {
@@ -264,6 +305,13 @@ export const ArenaGameplay: React.FC<ArenaGameplayProps> = ({
     // 6. Kết quả ván đấu chính thức (arena:game_over)
     const handleGameOver = (data: GameOverPayload) => {
       console.log('[Arena Gameplay] Nhận kết quả game_over:', data);
+      setRiggingOutcome(null);
+      if (typeof data?.myStats?.correct === 'number') {
+        setMyScore(data.myStats.correct * 10);
+      }
+      if (typeof data?.opponentStats?.correct === 'number') {
+        setOpponentScore(data.opponentStats.correct * 10);
+      }
       const resType = data.myResult; // 'WIN' | 'LOSS' | 'DRAW'
 
       setMatchEndingOverlay({
@@ -285,6 +333,39 @@ export const ArenaGameplay: React.FC<ArenaGameplayProps> = ({
       }, 2200);
     };
 
+    const handleDevState = (payload?: { roomId?: string; botPaused?: boolean; botSpeedMs?: number }) => {
+      if (matchData?.roomId && payload?.roomId && payload.roomId !== matchData.roomId) return;
+      if (typeof payload?.botPaused === 'boolean') setBotPaused(payload.botPaused);
+      if (typeof payload?.botSpeedMs === 'number') setBotSpeedMs(payload.botSpeedMs);
+    };
+
+    const handleDevJumpSynced = (payload?: {
+      roomId?: string;
+      records?: Array<{ questionIndex: number; isCorrect: boolean; answer: string }>;
+      myScore?: number;
+      totalQuestions?: number;
+    }) => {
+      if (matchData?.roomId && payload?.roomId && payload.roomId !== matchData.roomId) return;
+      setJumpingWaiting(false);
+      if (Array.isArray(payload?.records)) {
+        const mapped: Record<number, { isCorrect: boolean; userAnswer: string }> = {};
+        for (const r of payload.records) {
+          mapped[r.questionIndex] = {
+            isCorrect: Boolean(r.isCorrect),
+            userAnswer: r.answer || '',
+          };
+        }
+        setMyAnswerRecords(mapped);
+      }
+      if (typeof payload?.myScore === 'number') {
+        setMyScore(payload.myScore);
+      }
+      if (typeof payload?.totalQuestions === 'number') {
+        setCurrentQuestionIndex(payload.totalQuestions);
+      }
+      setIsWaitingOpponent(true);
+    };
+
     const handleMatchCancelled = (payload?: { roomId?: string; reason?: string; message?: string }) => {
       if (matchData?.roomId && payload?.roomId && payload.roomId !== matchData.roomId) return;
       toast.info(
@@ -300,6 +381,8 @@ export const ArenaGameplay: React.FC<ArenaGameplayProps> = ({
     socket.on('arena:opponent_surrendered', handleOpponentSurrendered);
     socket.on('arena:opponent_disconnected', handleOpponentDisconnected);
     socket.on('arena:game_over', handleGameOver);
+    socket.on('arena:dev_state', handleDevState);
+    socket.on('arena:dev_jump_synced', handleDevJumpSynced);
     socket.on('arena:match_cancelled', handleMatchCancelled);
 
     return () => {
@@ -309,21 +392,11 @@ export const ArenaGameplay: React.FC<ArenaGameplayProps> = ({
       socket.off('arena:opponent_surrendered', handleOpponentSurrendered);
       socket.off('arena:opponent_disconnected', handleOpponentDisconnected);
       socket.off('arena:game_over', handleGameOver);
+      socket.off('arena:dev_state', handleDevState);
+      socket.off('arena:dev_jump_synced', handleDevJumpSynced);
       socket.off('arena:match_cancelled', handleMatchCancelled);
     };
   }, [onGameOver, onMatchCancelled, matchData?.roomId]);
-
-  // Chỉ kích hoạt giả lập điểm nếu đang ở chế độ Solo Bot Dev Test
-  useEffect(() => {
-    const isBotDevTest = matchData?.opponent?.id === 'bot-lexi-ai';
-    if (!isBotDevTest) return;
-
-    const botInterval = setInterval(() => {
-      setOpponentScore((prev) => Math.min(250, prev + 10));
-    }, 9000);
-
-    return () => clearInterval(botInterval);
-  }, [matchData?.opponent?.id]);
 
   // Format mm:ss
   const formatTime = (seconds: number) => {
@@ -636,6 +709,82 @@ export const ArenaGameplay: React.FC<ArenaGameplayProps> = ({
     onExitMatch();
   };
 
+  // Trả lời nhanh câu hiện tại trong Admin Dev Mode (vẫn đi qua luồng socket submit thật)
+  const handleDevAnswerCurrent = (isCorrect: boolean) => {
+    if (!isDevBotMatch || feedbackState !== 'idle' || isWaitingOpponent || matchEndingOverlay?.show) return;
+    if (!questions[currentQuestionIndex]) return;
+
+    const timeSpentMs = Date.now() - questionStartTimeRef.current;
+    const fullTargetAnswer = targetWords.join(' ').trim().toUpperCase();
+
+    if (isCorrect) {
+      setWrongAttemptsCount(0);
+      setUserInputs(targetWords.map((w) => w.split('')));
+      if (matchData?.roomId) {
+        arenaSocketService.submitAnswer(matchData.roomId, currentQuestionIndex, fullTargetAnswer, timeSpentMs);
+      }
+      setFeedbackState('correct');
+      setMyAnswerRecords((prev) => ({
+        ...prev,
+        [currentQuestionIndex]: { isCorrect: true, userAnswer: fullTargetAnswer },
+      }));
+      setMyScore((s) => Math.min(250, s + 10));
+      setMyStreak((s) => {
+        const nextStreak = s + 1;
+        setStreakNotice(nextStreak > 1 ? `+10 ĐIỂM (x${nextStreak} STREAK!)` : `+10 ĐIỂM`);
+        return nextStreak;
+      });
+    } else {
+      setWrongAttemptsCount(0);
+      setMyStreak(0);
+      setFeedbackState('wrong');
+      setStreakNotice('Dev: Đánh dấu sai câu này');
+      if (matchData?.roomId) {
+        arenaSocketService.submitAnswer(matchData.roomId, currentQuestionIndex, 'DEV_WRONG', timeSpentMs);
+      }
+      setMyAnswerRecords((prev) => ({
+        ...prev,
+        [currentQuestionIndex]: { isCorrect: false, userAnswer: 'DEV_WRONG' },
+      }));
+    }
+
+    setTimeout(() => {
+      setStreakNotice(null);
+      setFeedbackState('idle');
+      setCurrentQuestionIndex((prev) => {
+        const next = prev + 1;
+        if (next >= questions.length) {
+          setIsWaitingOpponent(true);
+        }
+        return next;
+      });
+    }, 450);
+  };
+
+  const handleDevRigOutcome = (outcome: 'WIN' | 'LOSS' | 'DRAW') => {
+    if (!isDevBotMatch || !matchData?.roomId || riggingOutcome || matchEndingOverlay?.show) return;
+    setRiggingOutcome(outcome);
+    arenaSocketService.sendDevControl(matchData.roomId, 'FORCE_OUTCOME', { outcome });
+  };
+
+  const handleDevJumpToWaiting = () => {
+    if (!isDevBotMatch || !matchData?.roomId || jumpingWaiting || isWaitingOpponent || matchEndingOverlay?.show) return;
+    setJumpingWaiting(true);
+    arenaSocketService.sendDevControl(matchData.roomId, 'JUMP_TO_WAITING');
+  };
+
+  const handleDevFastForward10s = () => {
+    if (!isDevBotMatch || matchEndingOverlay?.show) return;
+    devCountdownTimeoutRef.current = true;
+    setTimeLeft(10);
+  };
+
+  const handleDevForceTimeout = () => {
+    if (!isDevBotMatch || !matchData?.roomId || riggingOutcome || matchEndingOverlay?.show) return;
+    setRiggingOutcome('DRAW');
+    arenaSocketService.sendDevControl(matchData.roomId, 'FORCE_TIMEOUT');
+  };
+
   const p1 = matchData?.me;
   const p2 = matchData?.opponent;
 
@@ -647,39 +796,319 @@ export const ArenaGameplay: React.FC<ArenaGameplayProps> = ({
         <div className="absolute bottom-0 right-1/4 w-[500px] h-[300px] bg-amber-500/10 rounded-full blur-[130px]" />
       </div>
 
-      <div className="relative z-10 w-full max-w-5xl mx-auto flex flex-col justify-between min-h-full space-y-4 sm:space-y-6">
-        {/* ── 1. TOP BAR: NÚT ĐẦU HÀNG - ĐỒNG HỒ 6 PHÚT - TIẾN ĐỘ CÂU HỎI ── */}
-        <div className="flex items-center justify-between bg-card/70 backdrop-blur-md border border-border/80 rounded-2xl px-4 py-2.5 sm:px-5 sm:py-3 shadow-md">
-          {/* Nút Đầu hàng */}
-          <button
-            onClick={() => setShowSurrenderDialog(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs font-bold transition-all active:scale-95 shadow-xs"
-            title="Đầu hàng ván đấu"
-          >
-            <Flag className="w-3.5 h-3.5 fill-rose-500/20" />
-            <span>Đầu hàng</span>
-          </button>
+      <div
+        className={`relative z-10 w-full mx-auto flex-1 flex flex-col justify-between min-h-full ${
+          isDevBotMatch ? 'max-w-[1480px] xl:flex-row xl:items-stretch xl:justify-center xl:gap-5' : 'max-w-5xl'
+        }`}
+      >
+        {/* ── SIDEBAR TRÁI DEV MODE (DESKTOP XL+): THAO TÁC CÂU & TIỆN ÍCH TEST ── */}
+        {isDevBotMatch && !matchEndingOverlay && (
+          <aside className="hidden xl:flex flex-col justify-center w-48 shrink-0">
+            <div className="rounded-2xl border border-amber-500/35 bg-card/90 backdrop-blur-md p-3.5 shadow-lg space-y-3">
+              <div className="space-y-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                  <Wrench className="w-3.5 h-3.5 shrink-0" />
+                  <span>Thao tác câu</span>
+                </div>
 
-          {/* Đồng hồ trận đấu */}
-          <div className="flex items-center gap-2 px-4 py-1.5 rounded-full bg-primary/10 border border-primary/30 text-primary shadow-inner">
-            <Timer className="w-4 h-4 animate-spin [animation-duration:10s]" />
-            <span
-              className={`font-mono text-base sm:text-lg font-black tracking-widest ${timeLeft <= 60 ? 'text-rose-500 animate-pulse' : ''
-                }`}
+                <div className="flex flex-col gap-1.5 text-xs">
+                  <button
+                    type="button"
+                    disabled={feedbackState !== 'idle' || isWaitingOpponent}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      handleDevAnswerCurrent(true);
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold disabled:opacity-45 cursor-pointer transition-colors"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>Đúng câu này</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={feedbackState !== 'idle' || isWaitingOpponent}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      handleDevAnswerCurrent(false);
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold disabled:opacity-45 cursor-pointer transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5 shrink-0" />
+                    <span>Sai câu này</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      setShowAnswerHint((v) => !v);
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-border bg-background/80 hover:bg-background text-foreground font-bold cursor-pointer transition-colors"
+                  >
+                    {showAnswerHint ? <EyeOff className="w-3.5 h-3.5 shrink-0" /> : <Eye className="w-3.5 h-3.5 shrink-0" />}
+                    <span className="truncate">
+                      {showAnswerHint && !isWaitingOpponent ? targetWords.join(' ') : 'Gợi ý đáp án'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="pt-2.5 border-t border-amber-500/25 space-y-1.5">
+                <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground text-center">
+                  Tiện ích test
+                </p>
+                <button
+                  type="button"
+                  disabled={jumpingWaiting || isWaitingOpponent}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    handleDevJumpToWaiting();
+                  }}
+                  className="w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black disabled:opacity-45 cursor-pointer transition-colors"
+                >
+                  {jumpingWaiting ? 'Đang chuyển...' : 'Màn chờ 25 từ'}
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    handleDevFastForward10s();
+                  }}
+                  className="w-full py-2 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-700 dark:text-amber-300 border border-amber-500/35 text-xs font-black cursor-pointer transition-colors"
+                >
+                  Đếm ngược 10s
+                </button>
+                <button
+                  type="button"
+                  disabled={riggingOutcome !== null}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    handleDevForceTimeout();
+                  }}
+                  className="w-full py-2 px-3 rounded-xl bg-slate-600 hover:bg-slate-700 text-white text-xs font-black disabled:opacity-45 cursor-pointer transition-colors"
+                >
+                  Test Hết giờ
+                </button>
+              </div>
+            </div>
+          </aside>
+        )}
+
+        {/* ── CỘT CHÍNH GIỮA: TOP BAR + SCOREBOARD + WORDLE ── */}
+        <div className="w-full max-w-5xl mx-auto flex-1 min-w-0 flex flex-col justify-between min-h-full space-y-4 sm:space-y-6">
+          {/* ── 1. TOP BAR: NÚT ĐẦU HÀNG - ĐỒNG HỒ 6 PHÚT - TIẾN ĐỘ CÂU HỎI ── */}
+          <div className="flex items-center justify-between bg-card/70 backdrop-blur-md border border-border/80 rounded-2xl px-4 py-2.5 sm:px-5 sm:py-3 shadow-md">
+            {/* Nút Đầu hàng */}
+            <button
+              onClick={() => setShowSurrenderDialog(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs font-bold transition-all active:scale-95 shadow-xs"
+              title="Đầu hàng ván đấu"
             >
-              {formatTime(timeLeft)}
-            </span>
+              <Flag className="w-3.5 h-3.5 fill-rose-500/20" />
+              <span>Đầu hàng</span>
+            </button>
+
+            {/* Đồng hồ trận đấu */}
+            <div className="flex items-center gap-2 px-4 py-1.5 rounded-full bg-primary/10 border border-primary/30 text-primary shadow-inner">
+              <Timer className="w-4 h-4 animate-spin [animation-duration:10s]" />
+              <span
+                className={`font-mono text-base sm:text-lg font-black tracking-widest ${timeLeft <= 60 ? 'text-rose-500 animate-pulse' : ''
+                  }`}
+              >
+                {formatTime(timeLeft)}
+              </span>
+            </div>
+
+            {/* Tiến độ câu hỏi */}
+            <div className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground bg-muted/60 px-3 py-1.5 rounded-xl border border-border/60">
+              <span>Câu</span>
+              <span className="text-foreground font-black text-sm">
+                {currentQuestionIndex + 1}
+              </span>
+              <span>/ {questions.length}</span>
+            </div>
           </div>
 
-          {/* Tiến độ câu hỏi */}
-          <div className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground bg-muted/60 px-3 py-1.5 rounded-xl border border-border/60">
-            <span>Câu</span>
-            <span className="text-foreground font-black text-sm">
-              {currentQuestionIndex + 1}
-            </span>
-            <span>/ {questions.length}</span>
-          </div>
-        </div>
+          {/* ── FALLBACK COMPACT CHO MÀN HÌNH NHỎ (< XL) ── */}
+          {isDevBotMatch && !matchEndingOverlay && (
+            <div className="xl:hidden rounded-2xl border border-amber-500/40 bg-amber-500/10 backdrop-blur-md px-3.5 py-2 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                    <Wrench className="w-3.5 h-3.5" />
+                    Dev Mode
+                  </span>
+                  {showAnswerHint && !isWaitingOpponent && (
+                    <span className="text-[11px] font-mono font-black px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35">
+                      {targetWords.join(' ')}
+                    </span>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setDevPanelOpen((v) => !v);
+                  }}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 dark:text-amber-300 hover:underline cursor-pointer"
+                >
+                  {devPanelOpen ? 'Thu gọn' : 'Mở rộng'}
+                  {devPanelOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+
+              {devPanelOpen && (
+                <div className="mt-2 pt-2 border-t border-amber-500/25 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={feedbackState !== 'idle' || isWaitingOpponent}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        handleDevAnswerCurrent(true);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold disabled:opacity-45 cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Đúng
+                    </button>
+                    <button
+                      type="button"
+                      disabled={feedbackState !== 'idle' || isWaitingOpponent}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        handleDevAnswerCurrent(false);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold disabled:opacity-45 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      Sai
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        setShowAnswerHint((v) => !v);
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-border bg-background/80 text-foreground font-bold cursor-pointer"
+                    >
+                      {showAnswerHint ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      Gợi ý
+                    </button>
+                    <button
+                      type="button"
+                      disabled={jumpingWaiting || isWaitingOpponent}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        handleDevJumpToWaiting();
+                      }}
+                      className="px-2 py-1 rounded-lg bg-indigo-600 text-white font-bold disabled:opacity-45 cursor-pointer"
+                    >
+                      Màn chờ 25 từ
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        handleDevFastForward10s();
+                      }}
+                      className="px-2 py-1 rounded-lg bg-amber-500/20 border border-amber-500/35 text-amber-700 dark:text-amber-300 font-bold cursor-pointer"
+                    >
+                      Còn 10s
+                    </button>
+                    <button
+                      type="button"
+                      disabled={riggingOutcome !== null}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        handleDevForceTimeout();
+                      }}
+                      className="px-2 py-1 rounded-lg bg-slate-600 text-white font-bold disabled:opacity-45 cursor-pointer"
+                    >
+                      Hết giờ
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        if (matchData?.roomId) arenaSocketService.sendDevControl(matchData.roomId, 'TOGGLE_PAUSE_BOT');
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-border bg-background/80 text-foreground font-bold cursor-pointer"
+                    >
+                      {botPaused ? <Play className="w-3 h-3 text-emerald-500" /> : <Pause className="w-3 h-3 text-amber-500" />}
+                      {botPaused ? 'Chạy Bot' : 'Dừng Bot'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        if (matchData?.roomId) arenaSocketService.sendDevControl(matchData.roomId, 'BOT_STEP', { forcedCorrect: true });
+                      }}
+                      className="px-2 py-1 rounded-lg border border-border bg-background/80 text-foreground font-bold cursor-pointer"
+                    >
+                      +1 Bot
+                    </button>
+                    {[
+                      { label: '10s', ms: 10000 },
+                      { label: '6s', ms: 6000 },
+                      { label: '2.5s', ms: 2500 },
+                    ].map((sp) => (
+                      <button
+                        key={sp.ms}
+                        type="button"
+                        onClick={(e) => {
+                          e.currentTarget.blur();
+                          setBotSpeedMs(sp.ms);
+                          if (matchData?.roomId) arenaSocketService.sendDevControl(matchData.roomId, 'SET_BOT_SPEED', { botSpeedMs: sp.ms });
+                        }}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${
+                          botSpeedMs === sp.ms ? 'bg-amber-500 text-white' : 'bg-background/80 border border-border text-muted-foreground'
+                        }`}
+                      >
+                        {sp.label}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      disabled={riggingOutcome !== null}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        handleDevRigOutcome('WIN');
+                      }}
+                      className="px-2 py-1 rounded-lg bg-amber-500 text-white font-black disabled:opacity-45 cursor-pointer"
+                    >
+                      Thắng
+                    </button>
+                    <button
+                      type="button"
+                      disabled={riggingOutcome !== null}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        handleDevRigOutcome('DRAW');
+                      }}
+                      className="px-2 py-1 rounded-lg bg-sky-600 text-white font-black disabled:opacity-45 cursor-pointer"
+                    >
+                      Hòa
+                    </button>
+                    <button
+                      type="button"
+                      disabled={riggingOutcome !== null}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        handleDevRigOutcome('LOSS');
+                      }}
+                      className="px-2 py-1 rounded-lg bg-slate-600 text-white font-black disabled:opacity-45 cursor-pointer"
+                    >
+                      Thua
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
         {/* ── BANNER THÔNG BÁO ĐẶC BIỆT TỪ ĐỐI THỦ HOẶC ĐỢI ĐỐI THỦ ── */}
         {opponentNotice && (
@@ -1056,6 +1485,115 @@ export const ArenaGameplay: React.FC<ArenaGameplayProps> = ({
             </>
           )}
         </div>
+        </div>
+
+        {/* ── SIDEBAR PHẢI DEV MODE (DESKTOP XL+): ĐIỀU KHIỂN BOT & DÀN XẾP KẾT QUẢ ── */}
+        {isDevBotMatch && !matchEndingOverlay && (
+          <aside className="hidden xl:flex flex-col justify-center w-48 shrink-0">
+            <div className="rounded-2xl border border-amber-500/35 bg-card/90 backdrop-blur-md p-3.5 shadow-lg space-y-3">
+              <div className="space-y-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                  <Bot className="w-3.5 h-3.5 shrink-0" />
+                  <span>Thuật toán Bot</span>
+                </div>
+
+                <div className="flex flex-col gap-1.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      if (matchData?.roomId) {
+                        arenaSocketService.sendDevControl(matchData.roomId, 'TOGGLE_PAUSE_BOT');
+                      }
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-border bg-background/80 hover:bg-background text-foreground font-bold cursor-pointer transition-colors"
+                  >
+                    {botPaused ? <Play className="w-3.5 h-3.5 text-emerald-500 shrink-0" /> : <Pause className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
+                    <span>{botPaused ? 'Tiếp tục Bot' : 'Tạm dừng Bot'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      if (matchData?.roomId) {
+                        arenaSocketService.sendDevControl(matchData.roomId, 'BOT_STEP', { forcedCorrect: true });
+                      }
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-border bg-background/80 hover:bg-background text-foreground font-bold cursor-pointer transition-colors"
+                  >
+                    <SkipForward className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                    <span>+1 Bot đúng</span>
+                  </button>
+
+                  <div className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-background/70 p-1">
+                    {[
+                      { label: '10s', ms: 10000 },
+                      { label: '6s', ms: 6000 },
+                      { label: '2.5s', ms: 2500 },
+                    ].map((sp) => (
+                      <button
+                        key={sp.ms}
+                        type="button"
+                        onClick={(e) => {
+                          e.currentTarget.blur();
+                          setBotSpeedMs(sp.ms);
+                          if (matchData?.roomId) {
+                            arenaSocketService.sendDevControl(matchData.roomId, 'SET_BOT_SPEED', { botSpeedMs: sp.ms });
+                          }
+                        }}
+                        className={`py-1 rounded-lg text-[10px] font-bold cursor-pointer transition-colors ${
+                          botSpeedMs === sp.ms ? 'bg-amber-500 text-white shadow-xs' : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        {sp.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-2.5 border-t border-amber-500/25 space-y-1.5">
+                <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground text-center">
+                  Dàn xếp kết quả
+                </p>
+                <button
+                  type="button"
+                  disabled={riggingOutcome !== null}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    handleDevRigOutcome('WIN');
+                  }}
+                  className="w-full py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black disabled:opacity-45 cursor-pointer transition-colors"
+                >
+                  {riggingOutcome === 'WIN' ? 'Đang chốt...' : 'Chốt Thắng'}
+                </button>
+                <button
+                  type="button"
+                  disabled={riggingOutcome !== null}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    handleDevRigOutcome('DRAW');
+                  }}
+                  className="w-full py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black disabled:opacity-45 cursor-pointer transition-colors"
+                >
+                  {riggingOutcome === 'DRAW' ? 'Đang chốt...' : 'Chốt Hòa'}
+                </button>
+                <button
+                  type="button"
+                  disabled={riggingOutcome !== null}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    handleDevRigOutcome('LOSS');
+                  }}
+                  className="w-full py-2 px-3 rounded-xl bg-slate-600 hover:bg-slate-700 text-white text-xs font-black disabled:opacity-45 cursor-pointer transition-colors"
+                >
+                  {riggingOutcome === 'LOSS' ? 'Đang chốt...' : 'Chốt Thua'}
+                </button>
+              </div>
+            </div>
+          </aside>
+        )}
       </div>
 
       {/* ── MODAL / DIALOG XÁC NHẬN ĐẦU HÀNG ── */}

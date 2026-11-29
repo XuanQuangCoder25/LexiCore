@@ -6,7 +6,6 @@ import { pool } from '../../config/mysql';
 import {
     getLowerRank,
     fetchMatchQuestions,
-    toPublicQuestions,
     TOTAL_MATCH_QUESTIONS,
     MATCH_TIME_LIMIT_SEC,
     ArenaMatchQuestion,
@@ -154,15 +153,38 @@ async function getPlayerProfiles(userIds: string[]): Promise<Map<string, PlayerP
     return map;
 }
 
-// Tạo phòng đấu trong Redis và gửi event arena:matched cho cả 2 người chơi
+const DEV_BOT_ID = 'bot-lexi-ai';
+
+export interface DevBotRoomConfig {
+    isDevBot: boolean;
+    devSaveToDb: boolean;
+    botSpeedMs: number;
+    botAccuracy: number;
+}
+
+async function isAdminSocketUser(user?: SocketUserPayload): Promise<boolean> {
+    if (!user?.id) return false;
+    if (String(user.role || '').toUpperCase() === 'ADMIN') return true;
+    try {
+        const [rows] = await pool.execute(`SELECT role FROM users WHERE id = ? LIMIT 1`, [user.id]);
+        const dbRole = (rows as any[])[0]?.role;
+        return String(dbRole || '').toUpperCase() === 'ADMIN';
+    } catch {
+        return false;
+    }
+}
+
+// Tạo phòng đấu trong Redis và gửi event arena:matched cho người chơi
 async function createArenaRoom(
     io: SocketIOServer,
     p1Id: string,
     p2Id: string,
-    matchType: 'RANK' | 'NORMAL' | 'FRIENDLY' = 'RANK'
+    matchType: 'RANK' | 'NORMAL' | 'FRIENDLY' = 'RANK',
+    devConfig?: DevBotRoomConfig
 ): Promise<void> {
     const roomId = uuidv4();
-    const profiles = await getPlayerProfiles([p1Id, p2Id]);
+    const isDevBot = Boolean(devConfig?.isDevBot);
+    const profiles = await getPlayerProfiles(isDevBot ? [p1Id] : [p1Id, p2Id]);
 
     const p1 = profiles.get(p1Id) || {
         id: p1Id,
@@ -174,15 +196,26 @@ async function createArenaRoom(
         arena_current_win_streak: 0,
     };
 
-    const p2 = profiles.get(p2Id) || {
-        id: p2Id,
-        full_name: 'Người chơi 2',
-        avatar_url: null,
-        arena_rank: 'BRONZE',
-        rank_point: 0,
-        leaderboard_point: 0,
-        arena_current_win_streak: 0,
-    };
+    const p2: PlayerProfile = isDevBot
+        ? {
+              id: DEV_BOT_ID,
+              full_name: 'LexiBot AI (Dev)',
+              avatar_url: null,
+              tier: 'PRO',
+              arena_rank: p1.arena_rank,
+              rank_point: p1.rank_point,
+              leaderboard_point: p1.leaderboard_point,
+              arena_current_win_streak: 0,
+          }
+        : profiles.get(p2Id) || {
+              id: p2Id,
+              full_name: 'Người chơi 2',
+              avatar_url: null,
+              arena_rank: 'BRONZE',
+              rank_point: 0,
+              leaderboard_point: 0,
+              arena_current_win_streak: 0,
+          };
 
     // Xác định rank thấp hơn giữa 2 người chơi để cân bằng tỉ lệ độ khó
     const rankSnapshot = getLowerRank(p1.arena_rank, p2.arena_rank);
@@ -195,17 +228,21 @@ async function createArenaRoom(
 
     // Lấy 25 câu hỏi theo chủ đề đã chọn và tỉ lệ rank tương ứng
     const matchQuestions = await fetchMatchQuestions(rankSnapshot, TOTAL_MATCH_QUESTIONS, matchTopic);
-    const publicQuestions = toPublicQuestions(matchQuestions);
 
     // Lưu thông tin phòng vào Redis (TTL 10 phút = 600 giây)
     const roomKey = `arena:room:${roomId}`;
     await redis.hset(roomKey, {
         roomId,
         player1Id: p1Id,
-        player2Id: p2Id,
+        player2Id: isDevBot ? DEV_BOT_ID : p2Id,
         topic: matchTopic,
         rankSnapshot,
         matchType,
+        isDevBot: isDevBot ? '1' : '0',
+        devSaveToDb: devConfig?.devSaveToDb ? '1' : '0',
+        botSpeedMs: String(devConfig?.botSpeedMs ?? 6000),
+        botAccuracy: String(devConfig?.botAccuracy ?? 75),
+        botPaused: '0',
         status: 'MATCHED',
         createdAt: Date.now().toString(),
         totalQuestions: matchQuestions.length.toString(),
@@ -228,18 +265,26 @@ async function createArenaRoom(
 
     // Gắn mapping người chơi -> roomId để kiểm tra trạng thái đang trong trận
     await redis.set(`arena:player:${p1Id}`, roomId, 'EX', 600);
-    await redis.set(`arena:player:${p2Id}`, roomId, 'EX', 600);
+    if (!isDevBot) {
+        await redis.set(`arena:player:${p2Id}`, roomId, 'EX', 600);
+    }
     activeArenaRoomIds.add(roomId);
 
-    // Cho cả 2 socket vào socket room chung của ván đấu
+    // Cho socket vào socket room chung của ván đấu
     io.in(`user:${p1Id}`).socketsJoin(`arena:room:${roomId}`);
-    io.in(`user:${p2Id}`).socketsJoin(`arena:room:${roomId}`);
+    if (!isDevBot) {
+        io.in(`user:${p2Id}`).socketsJoin(`arena:room:${roomId}`);
+    }
 
     // Gửi thông báo tìm thấy trận đấu kèm thông tin đối thủ và bộ câu hỏi
     io.to(`user:${p1Id}`).emit('arena:matched', {
         roomId,
         matchType,
         topic: matchTopic,
+        isDevBot,
+        devSaveToDb: Boolean(devConfig?.devSaveToDb),
+        botSpeedMs: devConfig?.botSpeedMs ?? 6000,
+        botAccuracy: devConfig?.botAccuracy ?? 75,
         me: p1,
         opponent: p2,
         questions: matchQuestions,
@@ -247,18 +292,20 @@ async function createArenaRoom(
         timeLimitSec: MATCH_TIME_LIMIT_SEC,
     });
 
-    io.to(`user:${p2Id}`).emit('arena:matched', {
-        roomId,
-        matchType,
-        topic: matchTopic,
-        me: p2,
-        opponent: p1,
-        questions: matchQuestions,
-        totalQuestions: matchQuestions.length,
-        timeLimitSec: MATCH_TIME_LIMIT_SEC,
-    });
+    if (!isDevBot) {
+        io.to(`user:${p2Id}`).emit('arena:matched', {
+            roomId,
+            matchType,
+            topic: matchTopic,
+            me: p2,
+            opponent: p1,
+            questions: matchQuestions,
+            totalQuestions: matchQuestions.length,
+            timeLimitSec: MATCH_TIME_LIMIT_SEC,
+        });
+    }
 
-    console.log(`[Arena Matchmaking] Ghép trận thành công (${matchType} - Chủ đề: ${matchTopic}): ${p1.full_name} vs ${p2.full_name} (Phòng: ${roomId})`);
+    console.log(`[Arena Matchmaking] Ghép trận thành công (${matchType}${isDevBot ? ' - DEV BOT' : ''} - Chủ đề: ${matchTopic}): ${p1.full_name} vs ${p2.full_name} (Phòng: ${roomId})`);
 
     // Thiết lập hẹn giờ 15 giây: Nếu sau 15s cả hai chưa sẵn sàng thì tự động hủy phòng
     const rTimer = setTimeout(async () => {
@@ -276,7 +323,253 @@ async function createArenaRoom(
 // Quản lý bộ đếm thời gian và phòng đấu đang hoạt động
 const matchTimers = new Map<string, NodeJS.Timeout>();
 const readyTimers = new Map<string, NodeJS.Timeout>();
+const botTimers = new Map<string, NodeJS.Timeout>();
 const activeArenaRoomIds = new Set<string>();
+
+function clearBotTimer(roomId: string): void {
+    const bTimer = botTimers.get(roomId);
+    if (bTimer) {
+        clearTimeout(bTimer);
+        botTimers.delete(roomId);
+    }
+}
+
+async function executeDevBotStep(
+    io: SocketIOServer,
+    roomId: string,
+    forcedCorrect?: boolean
+): Promise<boolean> {
+    const roomKey = `arena:room:${roomId}`;
+    const room = await redis.hgetall(roomKey);
+    if (!room || room['status'] !== 'PLAYING' || room['isDevBot'] !== '1') return false;
+    if (room['p2_finished'] === '1') return false;
+
+    const questions: ArenaMatchQuestion[] = JSON.parse(room['questions'] || '[]');
+    const totalQuestions = questions.length;
+    const currentIndex = parseInt(room['p2_current'] || '0', 10);
+
+    if (currentIndex >= totalQuestions) {
+        await redis.hset(roomKey, 'p2_finished', '1');
+        return false;
+    }
+
+    const q = questions[currentIndex];
+    const botAccuracy = Number(room['botAccuracy'] || '75');
+    const isCorrect = typeof forcedCorrect === 'boolean'
+        ? forcedCorrect
+        : Math.random() * 100 < botAccuracy;
+
+    const p2Answers: PlayerAnswerRecord[] = JSON.parse(room['p2_answers'] || '[]');
+    if (p2Answers.some((a) => a.questionIndex === currentIndex)) {
+        return true;
+    }
+
+    const stepTimeMs = Math.max(1200, Math.min(Number(room['botSpeedMs'] || 6000), 12000));
+    p2Answers.push({
+        questionIndex: currentIndex,
+        wordId: q.id,
+        answer: isCorrect ? q.word.trim() : 'BOT_SKIP',
+        isCorrect,
+        timeMs: stepTimeMs,
+    });
+
+    const newCorrect = parseInt(room['p2_correct'] || '0', 10) + (isCorrect ? 1 : 0);
+    const nextIndex = currentIndex + 1;
+    const isFinished = nextIndex >= totalQuestions;
+    const newTimeMs = parseInt(room['p2_time_used_ms'] || '0', 10) + stepTimeMs;
+
+    await redis.hset(roomKey, {
+        p2_answers: JSON.stringify(p2Answers),
+        p2_correct: String(newCorrect),
+        p2_current: String(nextIndex),
+        p2_time_used_ms: String(newTimeMs),
+        p2_finished: isFinished ? '1' : '0',
+    });
+
+    const player1Id = room['player1Id'];
+    if (player1Id) {
+        io.to(`user:${player1Id}`).emit('arena:opponent_progress', {
+            opponentId: DEV_BOT_ID,
+            questionIndex: nextIndex,
+            opponentCorrectCount: newCorrect,
+            opponentScore: newCorrect * 10,
+            timeUsedMs: stepTimeMs,
+            totalQuestions,
+        });
+
+        if (isFinished) {
+            io.to(`user:${player1Id}`).emit('arena:opponent_finished', {
+                opponentId: DEV_BOT_ID,
+                opponentCorrect: newCorrect,
+                opponentScore: newCorrect * 10,
+            });
+        }
+    }
+
+    const p1Finished = room['p1_finished'] === '1';
+    const isPerfectWin = isFinished && newCorrect === totalQuestions;
+    if ((isFinished && p1Finished) || isPerfectWin) {
+        clearBotTimer(roomId);
+        await finishMatch(io, roomId, 'ALL_COMPLETED');
+        return false;
+    }
+
+    return !isFinished;
+}
+
+function scheduleBotTick(io: SocketIOServer, roomId: string, delayMs: number): void {
+    clearBotTimer(roomId);
+    const safeDelay = Math.max(1200, Math.min(delayMs, 20000));
+    const timer = setTimeout(async () => {
+        try {
+            const roomKey = `arena:room:${roomId}`;
+            const room = await redis.hgetall(roomKey);
+            if (!room || room['status'] !== 'PLAYING' || room['isDevBot'] !== '1') {
+                clearBotTimer(roomId);
+                return;
+            }
+            if (room['p2_finished'] === '1') {
+                clearBotTimer(roomId);
+                return;
+            }
+            if (room['botPaused'] !== '1') {
+                const shouldContinue = await executeDevBotStep(io, roomId);
+                if (!shouldContinue) return;
+            }
+            const refreshedRoom = await redis.hgetall(roomKey);
+            if (refreshedRoom && refreshedRoom['status'] === 'PLAYING' && refreshedRoom['p2_finished'] !== '1') {
+                scheduleBotTick(io, roomId, Number(refreshedRoom['botSpeedMs'] || safeDelay));
+            }
+        } catch (err) {
+            console.error(`[Arena Dev Bot] Lỗi tick bot phòng ${roomId}:`, err);
+        }
+    }, safeDelay);
+    botTimers.set(roomId, timer);
+}
+
+async function forceDevMatchOutcome(
+    io: SocketIOServer,
+    roomId: string,
+    outcome: 'WIN' | 'LOSS' | 'DRAW'
+): Promise<void> {
+    clearBotTimer(roomId);
+    const roomKey = `arena:room:${roomId}`;
+    const room = await redis.hgetall(roomKey);
+    if (!room || room['status'] !== 'PLAYING' || room['isDevBot'] !== '1') return;
+
+    const questions: ArenaMatchQuestion[] = JSON.parse(room['questions'] || '[]');
+    const total = questions.length;
+    if (total === 0) return;
+
+    const existingP1: PlayerAnswerRecord[] = JSON.parse(room['p1_answers'] || '[]');
+    const existingP2: PlayerAnswerRecord[] = JSON.parse(room['p2_answers'] || '[]');
+    const p1Map = new Map<number, PlayerAnswerRecord>(existingP1.map((a) => [a.questionIndex, a]));
+    const p2Map = new Map<number, PlayerAnswerRecord>(existingP2.map((a) => [a.questionIndex, a]));
+
+    const fillMap = (map: Map<number, PlayerAnswerRecord>, fillCorrect: boolean) => {
+        const list: PlayerAnswerRecord[] = [];
+        for (let i = 0; i < total; i++) {
+            const existing = map.get(i);
+            if (existing) {
+                list.push(existing);
+            } else {
+                const q = questions[i];
+                list.push({
+                    questionIndex: i,
+                    wordId: q.id,
+                    answer: fillCorrect ? q.word.trim() : '',
+                    isCorrect: fillCorrect,
+                    timeMs: 2200,
+                });
+            }
+        }
+        return list;
+    };
+
+    const setExactCorrectCount = (records: PlayerAnswerRecord[], targetCorrect: number) => {
+        const clamped = Math.max(0, Math.min(total, targetCorrect));
+        let current = records.filter((r) => r.isCorrect).length;
+        // Bật từ cuối về đầu nếu đang thiếu
+        for (let i = total - 1; i >= 0 && current < clamped; i--) {
+            if (!records[i].isCorrect) {
+                records[i] = {
+                    ...records[i],
+                    answer: questions[i].word.trim(),
+                    isCorrect: true,
+                    timeMs: records[i].timeMs || 2200,
+                };
+                current += 1;
+            }
+        }
+        // Tắt từ cuối về đầu nếu đang thừa
+        for (let i = total - 1; i >= 0 && current > clamped; i--) {
+            if (records[i].isCorrect) {
+                records[i] = {
+                    ...records[i],
+                    answer: 'SKIP',
+                    isCorrect: false,
+                    timeMs: records[i].timeMs || 2200,
+                };
+                current -= 1;
+            }
+        }
+        return records;
+    };
+
+    let finalP1 = fillMap(p1Map, outcome === 'WIN');
+    let finalP2 = fillMap(p2Map, outcome === 'LOSS');
+
+    let p1Correct = finalP1.filter((r) => r.isCorrect).length;
+    let p2Correct = finalP2.filter((r) => r.isCorrect).length;
+    let p1TimeMs = finalP1.reduce((sum, r) => sum + (Number(r.timeMs) || 2000), 0);
+    let p2TimeMs = finalP2.reduce((sum, r) => sum + (Number(r.timeMs) || 2500), 0);
+
+    if (outcome === 'WIN') {
+        if (p1Correct < 1) {
+            finalP1 = setExactCorrectCount(finalP1, Math.min(total, 15));
+            p1Correct = finalP1.filter((r) => r.isCorrect).length;
+        }
+        const maxBotAllowed = Math.max(0, p1Correct - 3);
+        if (p2Correct > maxBotAllowed) {
+            finalP2 = setExactCorrectCount(finalP2, maxBotAllowed);
+            p2Correct = finalP2.filter((r) => r.isCorrect).length;
+        }
+        p1TimeMs = Math.min(p1TimeMs, Math.max(15000, p2TimeMs - 3000));
+    } else if (outcome === 'LOSS') {
+        const minBotTarget = Math.min(total, Math.max(16, p1Correct + 3));
+        if (p1Correct >= total - 1) {
+            finalP1 = setExactCorrectCount(finalP1, Math.max(0, total - 4));
+            p1Correct = finalP1.filter((r) => r.isCorrect).length;
+        }
+        finalP2 = setExactCorrectCount(finalP2, Math.max(minBotTarget, p1Correct + 3));
+        p2Correct = finalP2.filter((r) => r.isCorrect).length;
+        p2TimeMs = Math.min(p2TimeMs, Math.max(15000, p1TimeMs - 2000));
+    } else {
+        const drawTarget = Math.min(total, Math.max(p1Correct, p2Correct, Math.ceil(total * 0.6)));
+        finalP1 = setExactCorrectCount(finalP1, drawTarget);
+        finalP2 = setExactCorrectCount(finalP2, drawTarget);
+        p1Correct = drawTarget;
+        p2Correct = drawTarget;
+        const equalTimeMs = Math.max(p1TimeMs, p2TimeMs, 45000);
+        p1TimeMs = equalTimeMs;
+        p2TimeMs = equalTimeMs;
+    }
+
+    await redis.hset(roomKey, {
+        p1_answers: JSON.stringify(finalP1),
+        p2_answers: JSON.stringify(finalP2),
+        p1_correct: String(p1Correct),
+        p2_correct: String(p2Correct),
+        p1_current: String(total),
+        p2_current: String(total),
+        p1_finished: '1',
+        p2_finished: '1',
+        p1_time_used_ms: String(p1TimeMs),
+        p2_time_used_ms: String(p2TimeMs),
+    });
+
+    await finishMatch(io, roomId, 'ALL_COMPLETED');
+}
 
 async function scanRedisKeys(pattern: string): Promise<string[]> {
     const keys: string[] = [];
@@ -308,6 +601,7 @@ async function getArenaMaintenanceBlockMessage(): Promise<string | null> {
  * không lưu lịch sử arena_matches, không cộng/trừ RP/LP, giữ nguyên Win Streak & lượt ngày.
  */
 async function voidRoomForMaintenance(io: SocketIOServer, roomId: string): Promise<void> {
+    clearBotTimer(roomId);
     const rTimer = readyTimers.get(roomId);
     if (rTimer) {
         clearTimeout(rTimer);
@@ -401,6 +695,7 @@ async function cancelUnreadyMatch(
     roomId: string,
     cancelledByUserId?: string
 ): Promise<void> {
+    clearBotTimer(roomId);
     activeArenaRoomIds.delete(roomId);
     const readyTimer = readyTimers.get(roomId);
     if (readyTimer) {
@@ -421,22 +716,25 @@ async function cancelUnreadyMatch(
     const p2Id = room['player2Id'];
     const p1Ready = room['p1_ready'] === '1';
     const p2Ready = room['p2_ready'] === '1';
+    const isDevBot = room['isDevBot'] === '1';
 
     // Giải phóng mapping phòng cũ
     if (p1Id) await redis.del(`arena:player:${p1Id}`);
-    if (p2Id) await redis.del(`arena:player:${p2Id}`);
+    if (p2Id && !isDevBot) await redis.del(`arena:player:${p2Id}`);
     await redis.expire(roomKey, 60);
 
     const roomMatchType = (room['matchType'] || 'RANK') as 'RANK' | 'NORMAL' | 'FRIENDLY';
 
-    // Nếu là phòng Đấu Giao Hữu: hủy hẳn cho cả 2, không tự động đẩy vào hàng đợi công cộng
-    if (roomMatchType === 'FRIENDLY') {
+    // Nếu là phòng Đấu Giao Hữu hoặc Dev Bot: hủy hẳn, không đẩy về hàng đợi công cộng
+    if (roomMatchType === 'FRIENDLY' || isDevBot) {
         io.to(`arena:room:${roomId}`).emit('arena:match_cancelled', {
             roomId,
             cancelledByUserId,
-            message: 'Trận đấu giao hữu đã bị hủy do có người chơi không sẵn sàng hoặc đã thoát.',
+            message: isDevBot
+                ? 'Đã hủy phòng đấu giả lập Admin Dev Mode.'
+                : 'Trận đấu giao hữu đã bị hủy do có người chơi không sẵn sàng hoặc đã thoát.',
         });
-        console.log(`[Arena Matchmaking] Phòng giao hữu ${roomId} đã bị hủy bởi ${cancelledByUserId || 'hệ thống timeout'}`);
+        console.log(`[Arena Matchmaking] Phòng ${isDevBot ? 'Dev Bot' : 'giao hữu'} ${roomId} đã bị hủy bởi ${cancelledByUserId || 'hệ thống timeout'}`);
         return;
     }
 
@@ -535,6 +833,36 @@ async function handlePlayerReady(
     // Kiểm tra xem cả 2 người chơi đã sẵn sàng chưa
     const updatedRoom = await redis.hgetall(roomKey);
     if (
+        updatedRoom['isDevBot'] === '1' &&
+        isP1 &&
+        updatedRoom['p2_ready'] !== '1' &&
+        (updatedRoom['status'] === 'MATCHED' || updatedRoom['status'] === 'WAITING_READY')
+    ) {
+        // Phòng Admin Dev Bot: Bot tự động bấm sẵn sàng ngay sau 450ms để vào ván đấu thật
+        setTimeout(async () => {
+            try {
+                const latestRoom = await redis.hgetall(roomKey);
+                if (!latestRoom || !['MATCHED', 'WAITING_READY'].includes(latestRoom['status'] || '')) return;
+                await redis.hset(roomKey, 'p2_ready', '1');
+                io.to(`arena:room:${roomId}`).emit('arena:player_ready', {
+                    roomId,
+                    userId: DEV_BOT_ID,
+                });
+                const rTimer = readyTimers.get(roomId);
+                if (rTimer) {
+                    clearTimeout(rTimer);
+                    readyTimers.delete(roomId);
+                }
+                await redis.hset(roomKey, 'status', 'COUNTDOWN');
+                startMatchCountdown(io, roomId);
+            } catch (err) {
+                console.error('[Arena Dev Bot] Lỗi auto-ready bot:', err);
+            }
+        }, 450);
+        return;
+    }
+
+    if (
         updatedRoom['p1_ready'] === '1' &&
         updatedRoom['p2_ready'] === '1' &&
         (updatedRoom['status'] === 'MATCHED' || updatedRoom['status'] === 'WAITING_READY')
@@ -575,6 +903,20 @@ function startMatchCountdown(io: SocketIOServer, roomId: string): void {
             });
 
             console.log(`[Arena Gameplay] Ván đấu chính thức bắt đầu: ${roomId}`);
+
+            const startedRoom = await redis.hgetall(roomKey);
+            if (startedRoom['isDevBot'] === '1') {
+                const botSpeedMs = Number(startedRoom['botSpeedMs'] || 6000);
+                scheduleBotTick(io, roomId, botSpeedMs);
+                if (startedRoom['player1Id']) {
+                    io.to(`user:${startedRoom['player1Id']}`).emit('arena:dev_state', {
+                        roomId,
+                        botPaused: startedRoom['botPaused'] === '1',
+                        botSpeedMs,
+                        devSaveToDb: startedRoom['devSaveToDb'] === '1',
+                    });
+                }
+            }
 
             // Thiết lập hẹn giờ kết thúc ván nếu hết thời gian giới hạn (360s)
             const timer = setTimeout(async () => {
@@ -773,6 +1115,7 @@ export async function finishMatch(
     reason: 'ALL_COMPLETED' | 'TIMEOUT' | 'SURRENDER',
     surrenderedUserId?: string
 ): Promise<void> {
+    clearBotTimer(roomId);
     const timer = matchTimers.get(roomId);
     if (timer) {
         clearTimeout(timer);
@@ -785,6 +1128,10 @@ export async function finishMatch(
 
     activeArenaRoomIds.delete(roomId);
     await redis.hset(roomKey, 'status', 'FINISHED');
+
+    const isDevBot = room['isDevBot'] === '1';
+    const devSaveToDb = room['devSaveToDb'] === '1';
+    const shouldPersist = !isDevBot || devSaveToDb;
 
     const player1Id = room['player1Id'] || '';
     const player2Id = room['player2Id'] || '';
@@ -821,10 +1168,10 @@ export async function finishMatch(
     );
     const winnerId = result === 'P1_WIN' ? player1Id : (result === 'P2_WIN' ? player2Id : null);
 
-    // 2. Lấy thông tin ví, rank và các Booster đang bật của 2 người chơi
+    // 2. Lấy thông tin ví, rank và các Booster đang bật của người chơi
     const [walletsMap, armedBoostersMap] = await Promise.all([
-        getPlayersWallets(player1Id, player2Id),
-        getPlayersArmedArenaBoosters(player1Id, player2Id),
+        getPlayersWallets(player1Id, isDevBot ? player1Id : player2Id),
+        getPlayersArmedArenaBoosters(player1Id, isDevBot ? player1Id : player2Id),
     ]);
     const p1Wallet = walletsMap.get(player1Id) || {
         user_id: player1Id,
@@ -834,14 +1181,23 @@ export async function finishMatch(
         arena_current_win_streak: 0,
         arena_longest_win_streak: 0,
     };
-    const p2Wallet = walletsMap.get(player2Id) || {
-        user_id: player2Id,
-        arena_rank: rankSnapshot,
-        rank_point: 0,
-        leaderboard_point: 0,
-        arena_current_win_streak: 0,
-        arena_longest_win_streak: 0,
-    };
+    const p2Wallet = isDevBot
+        ? {
+              user_id: DEV_BOT_ID,
+              arena_rank: p1Wallet.arena_rank,
+              rank_point: p1Wallet.rank_point,
+              leaderboard_point: p1Wallet.leaderboard_point,
+              arena_current_win_streak: 0,
+              arena_longest_win_streak: 0,
+          }
+        : walletsMap.get(player2Id) || {
+              user_id: player2Id,
+              arena_rank: rankSnapshot,
+              rank_point: 0,
+              leaderboard_point: 0,
+              arena_current_win_streak: 0,
+              arena_longest_win_streak: 0,
+          };
 
     const matchType = room['matchType'] || 'RANK';
 
@@ -850,17 +1206,17 @@ export async function finishMatch(
     const p2MatchResult = result === 'P2_WIN' ? 'WIN' : (result === 'P1_WIN' ? 'LOSS' : 'DRAW');
 
     const p1Armed = armedBoostersMap.get(player1Id) || new Set();
-    const p2Armed = armedBoostersMap.get(player2Id) || new Set();
+    const p2Armed = isDevBot ? new Set() : (armedBoostersMap.get(player2Id) || new Set());
 
-    const p1UsedRankBoost = matchType === 'RANK' && p1MatchResult === 'WIN' && p1Armed.has('RANK_BOOST');
-    const p1UsedRankShield = matchType === 'RANK' && p1MatchResult === 'LOSS' && p1Armed.has('RANK_SHIELD');
-    const p1UsedExpBooster = matchType !== 'FRIENDLY' && p1Armed.has('EXP_BOOSTER');
-    const p1UsedCoinBooster = matchType !== 'FRIENDLY' && p1Armed.has('COIN_BOOSTER');
+    const p1UsedRankBoost = shouldPersist && matchType === 'RANK' && p1MatchResult === 'WIN' && p1Armed.has('RANK_BOOST');
+    const p1UsedRankShield = shouldPersist && matchType === 'RANK' && p1MatchResult === 'LOSS' && p1Armed.has('RANK_SHIELD');
+    const p1UsedExpBooster = shouldPersist && matchType !== 'FRIENDLY' && p1Armed.has('EXP_BOOSTER');
+    const p1UsedCoinBooster = shouldPersist && matchType !== 'FRIENDLY' && p1Armed.has('COIN_BOOSTER');
 
-    const p2UsedRankBoost = matchType === 'RANK' && p2MatchResult === 'WIN' && p2Armed.has('RANK_BOOST');
-    const p2UsedRankShield = matchType === 'RANK' && p2MatchResult === 'LOSS' && p2Armed.has('RANK_SHIELD');
-    const p2UsedExpBooster = matchType !== 'FRIENDLY' && p2Armed.has('EXP_BOOSTER');
-    const p2UsedCoinBooster = matchType !== 'FRIENDLY' && p2Armed.has('COIN_BOOSTER');
+    const p2UsedRankBoost = !isDevBot && matchType === 'RANK' && p2MatchResult === 'WIN' && p2Armed.has('RANK_BOOST');
+    const p2UsedRankShield = !isDevBot && matchType === 'RANK' && p2MatchResult === 'LOSS' && p2Armed.has('RANK_SHIELD');
+    const p2UsedExpBooster = !isDevBot && matchType !== 'FRIENDLY' && p2Armed.has('EXP_BOOSTER');
+    const p2UsedCoinBooster = !isDevBot && matchType !== 'FRIENDLY' && p2Armed.has('COIN_BOOSTER');
 
     const p1Progression = calculateRankProgression(
         p1Wallet.arena_rank,
@@ -951,29 +1307,31 @@ export async function finishMatch(
     // 5. Tính toán phần thưởng và số trận trong ngày theo hạng gói (Tier)
     const todayKey = getVNDateKey();
 
-    // Tăng biến đếm số trận Rank trong ngày cho cả 2 người chơi (nếu là trận Rank)
-    if (matchType === 'RANK') {
+    // Tăng biến đếm số trận Rank trong ngày (chỉ khi ghi nhận DB thật)
+    if (matchType === 'RANK' && shouldPersist) {
         const p1RankPlayed = await redis.incr(`arena:daily_rank:${player1Id}:${todayKey}`);
         if (p1RankPlayed === 1) {
             await redis.expire(`arena:daily_rank:${player1Id}:${todayKey}`, 90000);
         }
-        const p2RankPlayed = await redis.incr(`arena:daily_rank:${player2Id}:${todayKey}`);
-        if (p2RankPlayed === 1) {
-            await redis.expire(`arena:daily_rank:${player2Id}:${todayKey}`, 90000);
+        if (!isDevBot) {
+            const p2RankPlayed = await redis.incr(`arena:daily_rank:${player2Id}:${todayKey}`);
+            if (p2RankPlayed === 1) {
+                await redis.expire(`arena:daily_rank:${player2Id}:${todayKey}`, 90000);
+            }
         }
     }
 
     // Cơ chế x2 Coin và EXP cho các trận nhân thưởng hàng ngày
     const [p1Tier, p2Tier] = await Promise.all([
         getUserTier(player1Id),
-        getUserTier(player2Id),
+        isDevBot ? Promise.resolve('FREE' as const) : getUserTier(player2Id),
     ]);
 
     const p1DoubleLimit = getTierLimit('arenaDailyDoubleRewardMatches', p1Tier);
-    const p2DoubleLimit = getTierLimit('arenaDailyDoubleRewardMatches', p2Tier);
+    const p2DoubleLimit = isDevBot ? 0 : getTierLimit('arenaDailyDoubleRewardMatches', p2Tier);
 
     let p1WasDouble = false;
-    if (p1DoubleLimit > 0) {
+    if (shouldPersist && p1DoubleLimit > 0) {
         const p1Used = Number(await redis.get(`arena:daily_x2:${player1Id}:${todayKey}`) || 0);
         if (p1Used < p1DoubleLimit) {
             p1WasDouble = true;
@@ -985,7 +1343,7 @@ export async function finishMatch(
     }
 
     let p2WasDouble = false;
-    if (p2DoubleLimit > 0) {
+    if (!isDevBot && p2DoubleLimit > 0) {
         const p2Used = Number(await redis.get(`arena:daily_x2:${player2Id}:${todayKey}`) || 0);
         if (p2Used < p2DoubleLimit) {
             p2WasDouble = true;
@@ -1011,72 +1369,81 @@ export async function finishMatch(
     const p2ExpBase = isFriendly ? 0 : (p2WasDouble ? p2BaseRewards.exp * 2 : p2BaseRewards.exp);
     const p2Exp = p2UsedExpBooster ? p2ExpBase * 2 : p2ExpBase;
 
-    // 6. Lưu vào MySQL qua DB Transaction
+    // 6. Lưu vào MySQL qua DB Transaction (chỉ khi không phải Sandbox Dev Mode)
     const p1FinalRank = matchType === 'RANK' ? p1Progression.newRank : p1Wallet.arena_rank;
     const p2FinalRank = matchType === 'RANK' ? p2Progression.newRank : p2Wallet.arena_rank;
 
-    try {
-        await saveMatchTransaction({
-            matchId: roomId,
-            player1Id,
-            player2Id,
-            topic: room['topic'] || 'general',
-            rankSnapshot,
-            p1Rank: p1FinalRank,
-            p2Rank: p2FinalRank,
-            matchType: matchType as any,
-            totalQuestions,
-            timeLimitSec,
-            startedAt,
-            endedAt,
-            result,
-            winnerId,
-            p1: {
-                userId: player1Id,
-                correct: p1Correct,
-                timeMs: p1TimeMs,
-                progression: p1Progression,
-                winStreak: p1WinStreak,
-                rewards: { coins: p1Coins, exp: p1Exp, wasDoubleReward: p1WasDouble },
-                consumedBoosters: p1ConsumedBoosters,
-            },
-            p2: {
-                userId: player2Id,
-                correct: p2Correct,
-                timeMs: p2TimeMs,
-                progression: p2Progression,
-                winStreak: p2WinStreak,
-                rewards: { coins: p2Coins, exp: p2Exp, wasDoubleReward: p2WasDouble },
-                consumedBoosters: p2ConsumedBoosters,
-            },
-            words: matchWordRecords,
-        });
-    } catch (dbErr) {
-        console.error('[Arena Gameplay] Lỗi khi lưu MySQL match transaction:', dbErr);
-    }
-
-    // 6b. Cập nhật tiến trình Nhiệm vụ & Thành tựu PvP cho cả 2 đấu thủ
-    try {
-        const gamificationTasks: Promise<unknown>[] = [
-            updateAchievementProgress(player1Id, 'pvp_match_played', 1),
-            updateGoalProgress(player1Id, 'pvp_match_played', 1),
-            updateAchievementProgress(player2Id, 'pvp_match_played', 1),
-            updateGoalProgress(player2Id, 'pvp_match_played', 1),
-        ];
-        if (winnerId && result !== 'DRAW') {
-            gamificationTasks.push(
-                updateAchievementProgress(winnerId, 'pvp_win', 1),
-                updateGoalProgress(winnerId, 'pvp_win', 1)
-            );
+    if (shouldPersist) {
+        try {
+            await saveMatchTransaction({
+                matchId: roomId,
+                player1Id,
+                player2Id,
+                topic: room['topic'] || 'general',
+                rankSnapshot,
+                p1Rank: p1FinalRank,
+                p2Rank: p2FinalRank,
+                matchType: matchType as any,
+                isDevBot,
+                totalQuestions,
+                timeLimitSec,
+                startedAt,
+                endedAt,
+                result,
+                winnerId,
+                p1: {
+                    userId: player1Id,
+                    correct: p1Correct,
+                    timeMs: p1TimeMs,
+                    progression: p1Progression,
+                    winStreak: p1WinStreak,
+                    rewards: { coins: p1Coins, exp: p1Exp, wasDoubleReward: p1WasDouble },
+                    consumedBoosters: p1ConsumedBoosters,
+                },
+                p2: {
+                    userId: player2Id,
+                    correct: p2Correct,
+                    timeMs: p2TimeMs,
+                    progression: p2Progression,
+                    winStreak: p2WinStreak,
+                    rewards: { coins: p2Coins, exp: p2Exp, wasDoubleReward: p2WasDouble },
+                    consumedBoosters: p2ConsumedBoosters,
+                },
+                words: matchWordRecords,
+            });
+        } catch (dbErr) {
+            console.error('[Arena Gameplay] Lỗi khi lưu MySQL match transaction:', dbErr);
         }
-        await Promise.all(gamificationTasks);
-    } catch (gamErr) {
-        console.error('[Arena Gameplay] Lỗi cập nhật gamification PvP:', gamErr);
+
+        // 6b. Cập nhật tiến trình Nhiệm vụ & Thành tựu PvP cho người chơi thật
+        try {
+            const gamificationTasks: Promise<unknown>[] = [
+                updateAchievementProgress(player1Id, 'pvp_match_played', 1),
+                updateGoalProgress(player1Id, 'pvp_match_played', 1),
+            ];
+            if (!isDevBot) {
+                gamificationTasks.push(
+                    updateAchievementProgress(player2Id, 'pvp_match_played', 1),
+                    updateGoalProgress(player2Id, 'pvp_match_played', 1)
+                );
+            }
+            if (winnerId && result !== 'DRAW' && (!isDevBot || winnerId === player1Id)) {
+                gamificationTasks.push(
+                    updateAchievementProgress(winnerId, 'pvp_win', 1),
+                    updateGoalProgress(winnerId, 'pvp_win', 1)
+                );
+            }
+            await Promise.all(gamificationTasks);
+        } catch (gamErr) {
+            console.error('[Arena Gameplay] Lỗi cập nhật gamification PvP:', gamErr);
+        }
     }
 
     // 7. Dọn dẹp Redis
     await redis.del(`arena:player:${player1Id}`);
-    await redis.del(`arena:player:${player2Id}`);
+    if (!isDevBot) {
+        await redis.del(`arena:player:${player2Id}`);
+    }
     await redis.expire(roomKey, 300); // Giữ room 5 phút phục vụ tra cứu sau trận nếu cần
 
     // 8. Emit kết quả tổng kết (arena:game_over)
@@ -1122,6 +1489,8 @@ export async function finishMatch(
     io.to(`user:${player1Id}`).emit('arena:game_over', {
         roomId,
         matchType: matchType as 'RANK' | 'NORMAL' | 'FRIENDLY',
+        isDevBot,
+        devSaveToDb,
         result,
         winnerId,
         reason,
@@ -1171,58 +1540,60 @@ export async function finishMatch(
         })),
     });
 
-    // Emit cho Player 2 (1 lần duy nhất với đúng đáp án của P2)
-    io.to(`user:${player2Id}`).emit('arena:game_over', {
-        roomId,
-        matchType: matchType as 'RANK' | 'NORMAL' | 'FRIENDLY',
-        result,
-        winnerId,
-        reason,
-        myResult: p2MatchResult,
-        wasDoubleReward: p2WasDouble,
-        myStats: buildGameOverStats(
-            player2Id,
-            p2Correct,
-            p2TimeMs,
-            p2Wallet,
-            p2Progression,
-            p2WinStreak,
-            p2WasDouble,
-            p2Coins,
-            p2Exp,
-            true,
-            { usedExpBooster: p2UsedExpBooster, usedCoinBooster: p2UsedCoinBooster, usedRankBoost: p2UsedRankBoost, usedRankShield: p2UsedRankShield }
-        ),
-        opponentStats: buildGameOverStats(
-            player1Id,
-            p1Correct,
-            p1TimeMs,
-            p1Wallet,
-            p1Progression,
-            p1WinStreak,
-            p1WasDouble,
-            p1Coins,
-            p1Exp,
-            false,
-            { usedExpBooster: p1UsedExpBooster, usedCoinBooster: p1UsedCoinBooster, usedRankBoost: p1UsedRankBoost, usedRankShield: p1UsedRankShield }
-        ),
-        words: clientWords.map((w) => ({
-            orderIndex: w.orderIndex,
-            wordId: w.wordId,
-            word: w.word,
-            meaning: w.meaning,
-            topic: w.topic,
-            level: w.level,
-            wordType: w.wordType,
-            example: w.example,
-            myAnswer: w.p2Answer,
-            myCorrect: w.p2Correct,
-            myTimeMs: w.p2TimeMs,
-            opponentAnswer: w.p1Answer,
-            opponentCorrect: w.p1Correct,
-            opponentTimeMs: w.p1TimeMs,
-        })),
-    });
+    // Emit cho Player 2 (chỉ khi không phải Bot ảo)
+    if (!isDevBot) {
+        io.to(`user:${player2Id}`).emit('arena:game_over', {
+            roomId,
+            matchType: matchType as 'RANK' | 'NORMAL' | 'FRIENDLY',
+            result,
+            winnerId,
+            reason,
+            myResult: p2MatchResult,
+            wasDoubleReward: p2WasDouble,
+            myStats: buildGameOverStats(
+                player2Id,
+                p2Correct,
+                p2TimeMs,
+                p2Wallet,
+                p2Progression,
+                p2WinStreak,
+                p2WasDouble,
+                p2Coins,
+                p2Exp,
+                true,
+                { usedExpBooster: p2UsedExpBooster, usedCoinBooster: p2UsedCoinBooster, usedRankBoost: p2UsedRankBoost, usedRankShield: p2UsedRankShield }
+            ),
+            opponentStats: buildGameOverStats(
+                player1Id,
+                p1Correct,
+                p1TimeMs,
+                p1Wallet,
+                p1Progression,
+                p1WinStreak,
+                p1WasDouble,
+                p1Coins,
+                p1Exp,
+                false,
+                { usedExpBooster: p1UsedExpBooster, usedCoinBooster: p1UsedCoinBooster, usedRankBoost: p1UsedRankBoost, usedRankShield: p1UsedRankShield }
+            ),
+            words: clientWords.map((w) => ({
+                orderIndex: w.orderIndex,
+                wordId: w.wordId,
+                word: w.word,
+                meaning: w.meaning,
+                topic: w.topic,
+                level: w.level,
+                wordType: w.wordType,
+                example: w.example,
+                myAnswer: w.p2Answer,
+                myCorrect: w.p2Correct,
+                myTimeMs: w.p2TimeMs,
+                opponentAnswer: w.p1Answer,
+                opponentCorrect: w.p1Correct,
+                opponentTimeMs: w.p1TimeMs,
+            })),
+        });
+    }
 
     // Thông báo trạng thái kết thúc chung cho cả socket room
     io.to(`arena:room:${roomId}`).emit('arena:match_ended', {
@@ -1233,7 +1604,7 @@ export async function finishMatch(
         result,
     });
 
-    console.log(`[Arena Gameplay] Ván đấu ${roomId} đã kết thúc và phát kết quả game_over thành công.`);
+    console.log(`[Arena Gameplay] Ván đấu ${roomId} (${isDevBot ? (devSaveToDb ? 'DEV-DB' : 'DEV-SANDBOX') : 'PVP'}) đã kết thúc và phát game_over thành công.`);
 }
 
 // Xử lý hàng đợi ghép trận từ Redis list
@@ -1399,10 +1770,7 @@ export function initArenaSocket(io: SocketIOServer): void {
                 const alreadyInQueue = await redis.get(inQueueKey);
                 if (alreadyInQueue) {
                     await redis.set(inQueueKey, socket.id, 'EX', 300);
-                    socket.emit('arena:searching', {
-                        message: matchType === 'NORMAL' ? 'Đang tìm kiếm trận đấu thường...' : 'Đang tìm kiếm đối thủ xếp hạng...',
-                        matchType,
-                    });
+                    socket.emit('arena:searching', { matchType });
                     await tryMatchmaking(io, matchType);
                     return;
                 }
@@ -1411,10 +1779,7 @@ export function initArenaSocket(io: SocketIOServer): void {
                 await redis.set(inQueueKey, socket.id, 'EX', 300);
                 await redis.rpush(queueKey, userId);
 
-                socket.emit('arena:searching', {
-                    message: matchType === 'NORMAL' ? 'Đang tìm kiếm trận đấu thường...' : 'Đang tìm kiếm đối thủ xếp hạng...',
-                    matchType,
-                });
+                socket.emit('arena:searching', { matchType });
                 console.log(`[Arena Matchmaking] Người chơi vào hàng đợi (${matchType}): ${userId}`);
 
                 // Kích hoạt ghép trận
@@ -1427,6 +1792,183 @@ export function initArenaSocket(io: SocketIOServer): void {
 
         socket.on('arena:find_match', handleFindMatch);
         socket.on('arena:join_queue', handleFindMatch);
+
+        // 1b. Event: Admin Dev Mode đấu giả lập với Bot (chỉ áp dụng RANK hoặc NORMAL, chỉ ADMIN)
+        socket.on(
+            'arena:dev_find_match',
+            async (payload?: {
+                matchType?: 'RANK' | 'NORMAL';
+                saveToDb?: boolean;
+                botSpeedMs?: number;
+                botAccuracy?: number;
+            }) => {
+                try {
+                    const isAdmin = await isAdminSocketUser(user);
+                    if (!isAdmin) {
+                        socket.emit('arena:match_error', {
+                            message: 'Chức năng Dev Mode chỉ dành riêng cho Quản trị viên (Admin).',
+                        });
+                        return;
+                    }
+
+                    const userId = user.id;
+                    const matchType: 'RANK' | 'NORMAL' = payload?.matchType === 'NORMAL' ? 'NORMAL' : 'RANK';
+
+                    // Rời mọi hàng đợi tìm trận công cộng trước khi tạo phòng giả lập
+                    await redis.lrem('arena:queue', 0, userId);
+                    await redis.lrem('arena:queue:normal', 0, userId);
+                    await redis.del(`arena:in_queue:${userId}`);
+                    await redis.del(`arena:in_queue_normal:${userId}`);
+
+                    // Giải phóng phòng cũ nếu còn kẹt
+                    const existingRoomId = await redis.get(`arena:player:${userId}`);
+                    if (existingRoomId) {
+                        const existingRoom = await redis.hgetall(`arena:room:${existingRoomId}`);
+                        if (existingRoom && ['MATCHED', 'WAITING_READY'].includes(existingRoom['status'] || '')) {
+                            await cancelUnreadyMatch(io, existingRoomId, userId);
+                        } else if (existingRoom && ['PLAYING', 'COUNTDOWN'].includes(existingRoom['status'] || '')) {
+                            clearBotTimer(existingRoomId);
+                            await voidRoomForMaintenance(io, existingRoomId);
+                        } else {
+                            await redis.del(`arena:player:${userId}`);
+                        }
+                    }
+
+                    const botSpeedMs = Math.max(1500, Math.min(Number(payload?.botSpeedMs ?? 6000), 15000));
+                    const botAccuracy = Math.max(0, Math.min(Number(payload?.botAccuracy ?? 75), 100));
+
+                    await createArenaRoom(io, userId, DEV_BOT_ID, matchType, {
+                        isDevBot: true,
+                        devSaveToDb: false,
+                        botSpeedMs,
+                        botAccuracy,
+                    });
+                } catch (err) {
+                    console.error('[Arena Dev Mode] Lỗi khi khởi tạo trận Bot:', err);
+                    socket.emit('arena:match_error', { message: 'Không thể khởi tạo phòng Dev Mode với Bot.' });
+                }
+            }
+        );
+
+        // 1c. Event: Điều khiển trận đấu Admin Dev Mode (Tạm dừng Bot, Đổi tốc độ, +1 Bot, Dàn xếp kết quả)
+        socket.on(
+            'arena:dev_control',
+            async (payload?: {
+                roomId?: string;
+                action?:
+                    | 'TOGGLE_PAUSE_BOT'
+                    | 'SET_BOT_SPEED'
+                    | 'BOT_STEP'
+                    | 'FORCE_OUTCOME'
+                    | 'FORCE_TIMEOUT'
+                    | 'JUMP_TO_WAITING';
+                botSpeedMs?: number;
+                forcedCorrect?: boolean;
+                outcome?: 'WIN' | 'LOSS' | 'DRAW';
+            }) => {
+                try {
+                    const isAdmin = await isAdminSocketUser(user);
+                    if (!isAdmin) return;
+                    const roomId = payload?.roomId;
+                    if (!roomId || !payload?.action) return;
+
+                    const roomKey = `arena:room:${roomId}`;
+                    const room = await redis.hgetall(roomKey);
+                    if (!room || room['isDevBot'] !== '1' || room['player1Id'] !== user.id) return;
+                    if (room['status'] !== 'PLAYING') return;
+
+                    if (payload.action === 'TOGGLE_PAUSE_BOT') {
+                        const nextPaused = room['botPaused'] === '1' ? '0' : '1';
+                        await redis.hset(roomKey, 'botPaused', nextPaused);
+                        if (nextPaused === '1') {
+                            clearBotTimer(roomId);
+                        } else {
+                            scheduleBotTick(io, roomId, Number(room['botSpeedMs'] || 6000));
+                        }
+                        socket.emit('arena:dev_state', {
+                            roomId,
+                            botPaused: nextPaused === '1',
+                            botSpeedMs: Number(room['botSpeedMs'] || 6000),
+                            devSaveToDb: room['devSaveToDb'] === '1',
+                        });
+                    } else if (payload.action === 'SET_BOT_SPEED') {
+                        const nextSpeed = Math.max(1500, Math.min(Number(payload.botSpeedMs || 6000), 15000));
+                        await redis.hset(roomKey, 'botSpeedMs', String(nextSpeed));
+                        if (room['botPaused'] !== '1' && room['p2_finished'] !== '1') {
+                            scheduleBotTick(io, roomId, nextSpeed);
+                        }
+                        socket.emit('arena:dev_state', {
+                            roomId,
+                            botPaused: room['botPaused'] === '1',
+                            botSpeedMs: nextSpeed,
+                            devSaveToDb: room['devSaveToDb'] === '1',
+                        });
+                    } else if (payload.action === 'BOT_STEP') {
+                        await executeDevBotStep(io, roomId, payload.forcedCorrect);
+                    } else if (payload.action === 'FORCE_OUTCOME' && payload.outcome) {
+                        await forceDevMatchOutcome(io, roomId, payload.outcome);
+                    } else if (payload.action === 'FORCE_TIMEOUT') {
+                        await finishMatch(io, roomId, 'TIMEOUT');
+                    } else if (payload.action === 'JUMP_TO_WAITING') {
+                        const questions: ArenaMatchQuestion[] = JSON.parse(room['questions'] || '[]');
+                        const total = questions.length;
+                        if (total === 0) return;
+
+                        const existingP1: PlayerAnswerRecord[] = JSON.parse(room['p1_answers'] || '[]');
+                        const p1Map = new Map<number, PlayerAnswerRecord>(existingP1.map((a) => [a.questionIndex, a]));
+                        const hasAnyWrong = existingP1.some((a) => !a.isCorrect);
+
+                        const finalP1: PlayerAnswerRecord[] = [];
+                        for (let i = 0; i < total; i++) {
+                            const existing = p1Map.get(i);
+                            if (existing) {
+                                finalP1.push(existing);
+                            } else {
+                                // Để lại 1 câu sai nếu chưa có câu nào sai để tránh Perfect Win tự kết thúc trước khi vào màn chờ
+                                const shouldMarkWrong = !hasAnyWrong && i === total - 1;
+                                finalP1.push({
+                                    questionIndex: i,
+                                    wordId: questions[i].id,
+                                    answer: shouldMarkWrong ? 'DEV_SKIP' : questions[i].word.trim(),
+                                    isCorrect: !shouldMarkWrong,
+                                    timeMs: 1800,
+                                });
+                            }
+                        }
+
+                        const myCorrect = finalP1.filter((a) => a.isCorrect).length;
+                        const totalTimeMs = finalP1.reduce((sum, a) => sum + (Number(a.timeMs) || 1800), 0);
+
+                        await redis.hset(roomKey, {
+                            p1_answers: JSON.stringify(finalP1),
+                            p1_correct: String(myCorrect),
+                            p1_current: String(total),
+                            p1_finished: '1',
+                            p1_time_used_ms: String(totalTimeMs),
+                        });
+
+                        if (room['p2_finished'] === '1') {
+                            await finishMatch(io, roomId, 'ALL_COMPLETED');
+                        } else {
+                            socket.emit('arena:dev_jump_synced', {
+                                roomId,
+                                records: finalP1,
+                                myCorrect,
+                                myScore: myCorrect * 10,
+                                totalQuestions: total,
+                            });
+                            socket.emit('arena:waiting_opponent', {
+                                message: `Bạn đã hoàn thành ${total} câu hỏi! Đang chờ đối thủ hoàn thành...`,
+                                myCorrect,
+                                myScore: myCorrect * 10,
+                            });
+                        }
+                    }
+                } catch (err) {
+                    console.error('[Arena Dev Control] Lỗi khi xử lý điều khiển Dev Mode:', err);
+                }
+            }
+        );
 
         // 2. Event: Huỷ tìm trận đấu (hủy cả hàng đợi Rank và Thường)
         socket.on('arena:cancel_match', async () => {

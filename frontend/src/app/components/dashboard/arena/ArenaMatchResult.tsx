@@ -24,6 +24,7 @@ import {
   AlertCircle,
   Shield,
   TrendingUp,
+  Wrench,
 } from 'lucide-react';
 import { getRankBadgeUrl } from '../../../services/arena-service';
 import { getNameGradientClass, getVipAvatarFrameClass } from '../../../utils/vipStyling';
@@ -618,6 +619,14 @@ export const ArenaMatchResult: React.FC<ArenaMatchResultProps> = ({
           {isLoss && <span className="text-rose-400 drop-shadow-[0_0_15px_rgba(244,63,94,0.5)]">THẤT BẠI TIẾC NUỐI!</span>}
           {isDraw && <span className="text-sky-400 drop-shadow-[0_0_15px_rgba(56,189,248,0.5)]">TRẬN ĐẤU BẤT PHÂN THẮNG BẠI!</span>}
         </h2>
+        {gameOverData.isDevBot && (
+          <div className="pt-0.5 flex justify-center">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-amber-500/35 bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[10px] font-bold uppercase tracking-wider">
+              <Wrench className="w-3 h-3" />
+              Dev Mode (Không lưu DB)
+            </span>
+          </div>
+        )}
         {reason === 'SURRENDER' && (
           <p className="text-xs text-muted-foreground font-semibold">
             {isWin ? 'Đối thủ đã tuyên bố đầu hàng.' : 'Bạn đã chấp nhận đầu hàng.'}
