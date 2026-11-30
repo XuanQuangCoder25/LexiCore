@@ -6,7 +6,9 @@ import {
     expireSubscriptions,
     deductWalletVnd,
     cleanupOldOrders,
+    generateUniqueOrderCode,
 } from '../payment/payment.repository';
+import { dispatchOrderSuccessEmail } from './payment.service';
 import {
     lockBestAutoRenewVoucher,
     markUserVoucherUsed,
@@ -104,6 +106,7 @@ async function processAutoRenew(): Promise<void> {
                 // Tạo payment_order ghi lại lịch sử gia hạn + tiêu thụ Voucher tốt nhất (nếu có)
                 const { v4: uuidv4 } = await import('uuid');
                 const orderId = uuidv4();
+                const orderCode = await generateUniqueOrderCode();
                 if (bestVoucher) {
                     await markUserVoucherUsed(conn, bestVoucher.id, orderId);
                 }
@@ -122,9 +125,9 @@ async function processAutoRenew(): Promise<void> {
                 });
 
                 await conn.execute(
-                    `INSERT INTO payment_orders (id, user_id, package_id, amount_vnd, gateway, status, gateway_txn_id, metadata)
-                     VALUES (?, ?, ?, ?, 'WALLET', 'SUCCESS', ?, ?)`,
-                    [orderId, sub.user_id, sub.package_id, price, `RENEW_${orderId.slice(0, 8).toUpperCase()}`, renewMetadata]
+                    `INSERT INTO payment_orders (id, user_id, package_id, amount_vnd, gateway, status, gateway_txn_id, payment_reference, metadata)
+                     VALUES (?, ?, ?, ?, 'WALLET', 'SUCCESS', ?, ?, ?)`,
+                    [orderId, sub.user_id, sub.package_id, price, `RENEW_${orderId.slice(0, 8).toUpperCase()}`, orderCode, renewMetadata]
                 );
 
                 const renewNotifBody = bestVoucher
@@ -144,6 +147,9 @@ async function processAutoRenew(): Promise<void> {
                 );
 
                 await conn.commit();
+                dispatchOrderSuccessEmail(orderId, { expiresAt: newExpiry.toISOString() }).catch((emailErr) => {
+                    console.error(`[Subscription Cron] Lỗi gửi email gia hạn cho user ${sub.user_id}:`, emailErr);
+                });
                 console.log(`[Subscription Cron] Đã gia hạn thành công gói ${sub.package_name} cho user ${sub.user_id} (${sub.email}).`);
             } catch (err) {
                 await conn.rollback();

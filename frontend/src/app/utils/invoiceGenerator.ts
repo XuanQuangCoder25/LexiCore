@@ -7,6 +7,9 @@ export interface InvoiceTransaction {
   amountVnd: number;
   status: "SUCCESS" | "PENDING" | "FAILED" | "CANCELLED";
   paymentMethod?: string;
+  originalAmountVnd?: number | null;
+  discountVnd?: number;
+  voucherLabel?: string | null;
 }
 
 export interface CustomerInfo {
@@ -27,6 +30,13 @@ export function formatVND(amount: number): string {
  * Tải hóa đơn bản sao lưu dạng .txt
  */
 export function exportInvoiceToTxt(txn: InvoiceTransaction): void {
+  const discountVnd = Math.max(0, Number(txn.discountVnd || 0));
+  const hasDiscount = discountVnd > 0;
+  const subtotalVnd = hasDiscount
+    ? Number(txn.originalAmountVnd || txn.amountVnd + discountVnd)
+    : txn.amountVnd;
+  const discountLabel = txn.voucherLabel || "Voucher ưu đãi";
+
   const content = [
     "============================================================",
     "               HOÁ ĐƠN ĐIỆN TỬ - LEXICORE",
@@ -36,7 +46,13 @@ export function exportInvoiceToTxt(txn: InvoiceTransaction): void {
     `Mã tham chiếu:    ${txn.id}`,
     `Ngày giao dịch:   ${txn.date}`,
     `Dịch vụ:          ${txn.description}`,
-    `Số tiền:          ${formatVND(txn.amountVnd)}`,
+    ...(hasDiscount
+      ? [
+          `Đơn giá gốc:      ${formatVND(subtotalVnd)}`,
+          `Giảm giá:         -${formatVND(discountVnd)} (${discountLabel})`,
+        ]
+      : []),
+    `Thực thanh toán:  ${formatVND(txn.amountVnd)}`,
     `Trạng thái:       ${txn.status === "SUCCESS" ? "Thành công (PAID)" : txn.status === "PENDING" ? "Dang xu ly" : "That bai"}`,
     `Hình thức:        ${txn.paymentMethod || "VietQR / Ví LexiCore"}`,
     "------------------------------------------------------------",
@@ -117,6 +133,13 @@ export async function exportInvoiceToPdf(
   const customerEmail = customerInfo?.email || "hocvien@lexicore.site";
   const stampText =
     txn.status === "FAILED" ? "FAILED" : txn.status === "PENDING" ? "PENDING" : "PAID";
+  const paymentMethodLabel = txn.paymentMethod || "Chuyển khoản QR (SePay) / Ví LexiCore";
+  const discountVnd = Math.max(0, Number(txn.discountVnd || 0));
+  const hasDiscount = discountVnd > 0;
+  const subtotalVnd = hasDiscount
+    ? Number(txn.originalAmountVnd || txn.amountVnd + discountVnd)
+    : txn.amountVnd;
+  const discountLabel = txn.voucherLabel || "Voucher ưu đãi";
 
   const logoHtml = logoDataUrl
     ? `<img src="${logoDataUrl}" alt="LexiCore Logo" style="width: 48px; height: 48px; object-fit: contain; border-radius: 10px; display: block;" />`
@@ -188,7 +211,7 @@ export async function exportInvoiceToPdf(
             Mã giao dịch: <span style="font-family: monospace; font-weight: 600;">#${txn.id}</span>
           </div>
           <div style="color: #475569; font-size: 11px; margin-top: 2px;">
-            Phương thức: Chuyển khoản QR (SePay) / Ví LexiCore
+            Phương thức: ${paymentMethodLabel}
           </div>
         </div>
       </div>
@@ -211,10 +234,11 @@ export async function exportInvoiceToPdf(
             <td style="padding: 14px;">
               <div style="font-weight: 700; color: #0f172a; font-size: 13px;">${txn.description}</div>
               <div style="font-size: 11px; color: #64748b; margin-top: 2px;">Kích hoạt tài khoản học tập trên nền tảng LexiCore</div>
+              ${hasDiscount ? `<div style="font-size: 11px; color: #059669; font-weight: 600; margin-top: 3px;">Áp dụng ưu đãi: ${discountLabel} (-${formatVND(discountVnd)})</div>` : ""}
             </td>
             <td style="padding: 14px; text-align: center; color: #475569;">Gói</td>
             <td style="padding: 14px; text-align: center; font-weight: 600; color: #0f172a;">1</td>
-            <td style="padding: 14px; text-align: right; color: #475569;">${formatVND(txn.amountVnd)}</td>
+            <td style="padding: 14px; text-align: right; color: #475569;">${formatVND(subtotalVnd)}</td>
             <td style="padding: 14px; text-align: right; font-weight: 700; color: #0f172a;">${formatVND(txn.amountVnd)}</td>
           </tr>
         </tbody>
@@ -222,11 +246,16 @@ export async function exportInvoiceToPdf(
 
       <!-- Summary calculations -->
       <div style="display: flex; justify-content: flex-end; margin-top: 16px;">
-        <div style="width: 320px;">
+        <div style="width: 340px;">
           <div style="display: flex; justify-content: space-between; padding: 6px 0; color: #475569; font-size: 12px;">
             <span>Cộng tiền dịch vụ:</span>
-            <span style="font-weight: 600; color: #0f172a;">${formatVND(txn.amountVnd)}</span>
+            <span style="font-weight: 600; color: #0f172a;">${formatVND(subtotalVnd)}</span>
           </div>
+          ${hasDiscount ? `
+          <div style="display: flex; justify-content: space-between; padding: 6px 0; color: #059669; font-size: 12px;">
+            <span>Giảm giá (${discountLabel}):</span>
+            <span style="font-weight: 700;">-${formatVND(discountVnd)}</span>
+          </div>` : ""}
           <div style="display: flex; justify-content: space-between; padding: 6px 0; color: #475569; font-size: 12px; border-bottom: 1px solid #e2e8f0;">
             <span>Thuế suất GTGT (0%):</span>
             <span style="font-weight: 600; color: #0f172a;">0 ₫</span>

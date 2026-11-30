@@ -187,11 +187,11 @@ Dành riêng cho hội viên gói `PRO` và `ELITE` tại Tab "Năng Lực" tron
 
 ---
 
-# 🛍️ HỆ THỐNG VẬT PHẨM CỬA HÀNG, BOOSTERS & STREAK 48H
+# 🛍️ HỆ THỐNG VẬT PHẨM CỬA HÀNG, BOOSTERS, VOUCHER & STREAK 48H
 
-Quản lý đồng bộ bởi [economy-repository.ts](../backend/modules/economy/economy-repository.ts), [streak.ts](../backend/utils/streak.ts), [itemTypeMeta.ts](../frontend/src/app/utils/itemTypeMeta.ts) và [streakHelper.ts](../frontend/src/app/utils/streakHelper.ts).
+Quản lý đồng bộ bởi [economy-repository.ts](../backend/modules/economy/economy-repository.ts), [voucher-service.ts](../backend/modules/economy/voucher-service.ts), [streak.ts](../backend/utils/streak.ts), [itemTypeMeta.ts](../frontend/src/app/utils/itemTypeMeta.ts), [ItemVisual.tsx](../frontend/src/app/components/shared/ItemVisual.tsx) và [streakHelper.ts](../frontend/src/app/utils/streakHelper.ts).
 
-## 1. Phân loại 9 loại Vật phẩm (`items.type` ENUM)
+## 1. Phân loại 11 loại Vật phẩm (`items.type` ENUM)
 
 | Nhóm | Giá trị `type` | Tiền tệ | Cơ chế sử dụng & Tác động |
 | :--- | :--- | :--- | :--- |
@@ -203,12 +203,19 @@ Quản lý đồng bộ bởi [economy-repository.ts](../backend/modules/economy
 | | `COIN_BOOSTER` | Coin | Chủ động Bật / Tắt trong Kho đồ; áp dụng cho **1 trận Arena** (`RANK` hoặc `NORMAL`, không dùng cho `FRIENDLY`) -> nhân đôi LexiCoin thưởng rồi tự tiêu hao `1` bình. |
 | | `RANK_BOOST` | Coin | Chủ động Bật / Tắt; áp dụng cho **1 trận Rank** -> nếu thắng sẽ **nhân đôi cả RP lẫn LP** (`RP x2`, `LP x2`), tự tiêu hao sau trận. |
 | | `RANK_SHIELD` | Coin | Chủ động Bật / Tắt; áp dụng cho **1 trận Rank** -> nếu thua sẽ chặn mất điểm RP/LP và giữ nguyên bậc Rank, tự tiêu hao sau trận. |
-| **Rương ngẫu nhiên** | `MYSTERY_BOX` | Coin | Giới hạn mở **1 lần/ngày (`UTC+7`)** (kiểm tra kép bằng Redis `store:mystery_box:daily:{userId}:{YYYYMMDD}` và `billing_transactions`). Rơi ngẫu nhiên 1 vật phẩm thuộc nhóm Booster (loại trừ chính `MYSTERY_BOX`). |
+| **Rương ngẫu nhiên** | `MYSTERY_BOX` | Coin | Giới hạn mở **1 lần/ngày (`UTC+7`)** (kiểm tra kép bằng Redis `store:mystery_box:daily:{userId}:{YYYYMMDD}` và `billing_transactions`). Rơi ngẫu nhiên 1 Booster hoặc Voucher (loại trừ chính `MYSTERY_BOX`). |
+| **Voucher Cửa Hàng** | `SHOP_VOUCHER` | Coin / Diamond | Giảm `%` (`discount_percent`, `1–95%`) khi mua `AVATAR`, `COVER_PHOTO` hoặc Boosters trong Store (không áp dụng cho `MYSTERY_BOX` hoặc Voucher khác; giá tối thiểu `1`). Lưu riêng trong `user_vouchers` với hạn dùng (`duration_days`, mặc định `14` ngày). |
+| **Voucher Thanh Toán** | `PAYMENT_VOUCHER` | Diamond | Giảm `%` giá trị đơn VNĐ thật khi mua/gia hạn/nâng cấp gói `SUBSCRIPTION` hoặc gói `COIN_PACK`/`DIAMOND_PACK` (chặn áp dụng cho Nạp tiền Ví `pkg_wallet_topup` và gói Trial 0đ; tối thiểu `2.000 VNĐ`). Tự động quét và áp mã tốt nhất khi Auto-Renew. |
+
+### Cơ chế Hạn sử dụng, Nguồn nhận & Trải nghiệm Kho đồ Voucher
+- **3 nguồn sở hữu:** (1) Mua trực tiếp trong **Reward Store** bằng Coin/Diamond (Admin tạo/chỉnh giá, `%` giảm, `duration_days` tại `AdminEconomyView`); (2) Nhận từ **Chiến dịch Quà tặng Sự kiện** (`reward_campaigns` gắn `item_id` Voucher qua modal thông báo hình chuông); (3) Mở **Mystery Box** hàng ngày.
+- **Vòng đời `user_vouchers`:** Mỗi Voucher cấp ra được gán thời hạn riêng (`expires_at = NOW() + duration_days`). Các voucher quá hạn được tự động chuyển sang `EXPIRED` khi tải cửa hàng/kho đồ/thanh toán và qua cronjob lúc `00:00 ICT` (`expireStaleUserVouchers`).
+- **Thẻ đồng nhất & Fallback ảnh (`ItemVisual.tsx`):** Mọi ảnh vật phẩm dùng chung `ItemThumbnail` (tự rơi về icon Lucide chuẩn của loại vật phẩm tương tự `Streak Freeze` nếu URL trống hoặc ảnh lỗi) và pill phân loại `ItemTypeBadge`. Card trên Store và My Items cố định chiều cao đồng bộ hàng, phần mô tả chi tiết được hiển thị qua `Tooltip` khi hover và trong Confirm Purchase Modal.
 
 ### Tỉ lệ rơi Rương Bí Ẩn (`pickMysteryRewardCandidate`)
-Trọng số được tự động chuẩn hóa trên các vật phẩm Booster đang `is_active = TRUE` trong DB:
-- **Ngày thường (Thứ 2 – Thứ 6):** `EXP_BOOSTER` (25), `COIN_BOOSTER` (25), `RANK_BOOST` (22.5), `RANK_SHIELD` (22.5), còn hai vật phẩm hiếm `STREAK_FREEZE` và `STREAK_RESTORE` cực thấp (~`2.5` mỗi loại).
-- **Cuối tuần (Thứ 7 – Chủ Nhật theo `UTC+7`):** Tăng mạnh tỉ lệ vật phẩm hiếm: `STREAK_FREEZE` (`15`), `STREAK_RESTORE` (`15`), `EXP_BOOSTER` (`18`), `COIN_BOOSTER` (`18`), `RANK_BOOST` (`17`), `RANK_SHIELD` (`17`).
+Trọng số được chuẩn hóa trên các vật phẩm hợp lệ đang `is_active = TRUE` trong DB; riêng nhóm Voucher còn chia thêm trọng số nội bộ theo `1 / Math.max(10, discount_percent)` nên Voucher giảm `%` càng sâu thì tỉ lệ rơi càng hiếm:
+- **Ngày thường (Thứ 2 – Thứ 6):** `EXP_BOOSTER` (`18.5`), `COIN_BOOSTER` (`18.5`), `RANK_BOOST` (`18.5`), `RANK_SHIELD` (`18.5`), `SHOP_VOUCHER` (`15`), `PAYMENT_VOUCHER` (`5`), `STREAK_FREEZE` (`3`), `STREAK_RESTORE` (`3`).
+- **Cuối tuần (Thứ 7 – Chủ Nhật theo `UTC+7`):** Tăng mạnh tỉ lệ vật phẩm hiếm và Voucher thanh toán: `STREAK_FREEZE` (`10`), `STREAK_RESTORE` (`10`), `PAYMENT_VOUCHER` (`7`), `SHOP_VOUCHER` (`15`), còn lại `EXP_BOOSTER` (`14.5`), `COIN_BOOSTER` (`14.5`), `RANK_BOOST` (`14.5`), `RANK_SHIELD` (`14.5`).
 
 ## 2. Cơ chế Chuỗi 48h & Trạng thái Ngọn lửa UI
 - Hàm `getStreakStatus(userId)` tính toán thuần 5 trạng thái ngọn lửa (`flameState`): `LIT` (hôm nay đã học — cam rực), `UNLIT` (hôm nay chưa học — xám nhạt), `FROZEN` (được `STREAK_FREEZE` che chắn — xanh băng), `PROTECTED` (đặc quyền gói `ELITE` — vàng kim), `BROKEN` (đã đứt, chưa học lại — xám tắt).

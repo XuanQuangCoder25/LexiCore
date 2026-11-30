@@ -72,7 +72,8 @@ export function computeDiscountedVnd(originalVnd: number, discountPercent: numbe
     if (base <= 0) return { finalPrice: 0, discountVnd: 0 };
     const pct = normalizeDiscountPercent(discountPercent);
     const rawDiscount = Math.floor((base * pct) / 100);
-    const finalPrice = Math.max(1000, Math.round((base - rawDiscount) / 100) * 100);
+    // Sàn tối thiểu 2.000 VNĐ phù hợp hạn mức chuyển khoản VietQR / Napas 247 (nhưng không vượt quá giá gốc)
+    const finalPrice = Math.max(2000, Math.round((base - rawDiscount) / 100) * 100);
     return {
         finalPrice: Math.min(base, finalPrice),
         discountVnd: Math.max(0, base - Math.min(base, finalPrice)),
@@ -220,7 +221,21 @@ export async function markUserVoucherUsed(
          WHERE id = ? AND status = 'ACTIVE'`,
         [referenceId, voucherId]
     );
-    return Number((result as any)?.affectedRows || 0) === 1;
+    const consumed = Number((result as any)?.affectedRows || 0) === 1;
+    if (consumed) {
+        // Tự động hủy các đơn PENDING khác đang gắn cùng voucherId để tránh dùng 1 voucher cho 2 đơn song song
+        await conn.execute(
+            `UPDATE payment_orders
+             SET status = 'CANCELLED', updated_at = NOW()
+             WHERE status = 'PENDING'
+               AND id != COALESCE(?, '')
+               AND metadata IS NOT NULL
+               AND JSON_VALID(metadata)
+               AND JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.voucherId')) = ?`,
+            [referenceId, voucherId]
+        );
+    }
+    return consumed;
 }
 
 export async function lockBestAutoRenewVoucher(conn: any, userId: string) {
@@ -251,4 +266,59 @@ export async function lockBestAutoRenewVoucher(conn: any, userId: string) {
         discountPercent: Number(row.discount_percent || 0),
         expiresAt: new Date(row.expires_at).toISOString(),
     };
+}
+
+export interface OrderDiscountMeta {
+    isUpgrade: boolean;
+    isAutoRenew: boolean;
+    voucherId: string | null;
+    voucherName: string | null;
+    voucherPercent: number | null;
+    discountVnd: number;
+    originalAmountVnd: number | null;
+}
+
+/** Bóc tách thông tin giảm giá Voucher / bù trừ nâng cấp từ cột metadata của payment_orders */
+export function extractOrderDiscountMeta(metadataRaw: any, actualAmountVnd: number): OrderDiscountMeta {
+    let meta: Record<string, any> = {};
+    try {
+        if (metadataRaw) {
+            meta = typeof metadataRaw === 'string' ? JSON.parse(metadataRaw) : metadataRaw;
+        }
+    } catch {
+        meta = {};
+    }
+
+    const discountVnd = Math.max(0, Math.round(Number(meta?.discountVnd || 0)));
+    const voucherPercent = meta?.voucherPercent ? Number(meta.voucherPercent) : null;
+    const voucherName = typeof meta?.voucherName === 'string' ? meta.voucherName : null;
+    const voucherId = typeof meta?.voucherId === 'string' ? meta.voucherId : null;
+    const isAutoRenew = Boolean(meta?.autoRenew);
+    const isUpgrade = Boolean(meta?.isUpgrade);
+
+    const rawOriginal =
+        meta?.originalFinalPrice ??
+        meta?.originalPriceVnd ??
+        (discountVnd > 0 ? Number(actualAmountVnd || 0) + discountVnd : null);
+    const originalAmountVnd =
+        rawOriginal !== null && Number.isFinite(Number(rawOriginal))
+            ? Math.max(0, Math.round(Number(rawOriginal)))
+            : null;
+
+    return {
+        isUpgrade,
+        isAutoRenew,
+        voucherId,
+        voucherName,
+        voucherPercent,
+        discountVnd,
+        originalAmountVnd,
+    };
+}
+
+export function formatPaymentGatewayLabel(gateway?: string | null): string {
+    const gw = String(gateway || 'SEPAY').toUpperCase();
+    if (gw === 'WALLET') return 'Ví LexiCore';
+    if (gw === 'MOCK') return 'Thanh toán thử nghiệm (Mock)';
+    return 'Chuyển khoản VietQR (SePay)';
 }

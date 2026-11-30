@@ -48,6 +48,11 @@ interface FinanceOrder {
   package_type?: string | null;
   tier?: string | null;
   amount_vnd: number;
+  original_amount_vnd?: number | null;
+  discount_vnd?: number;
+  voucher_name?: string | null;
+  voucher_percent?: number | null;
+  is_auto_renew?: boolean;
   gateway: "SEPAY" | "WALLET" | "MOCK";
   status: "PENDING" | "SUCCESS" | "FAILED" | "CANCELLED" | "REFUNDED";
   gateway_txn_id: string | null;
@@ -73,6 +78,12 @@ interface InvoiceDetail {
   date: string;
   updatedAt?: string;
   amountVnd: number;
+  originalAmountVnd?: number;
+  discountVnd?: number;
+  voucherName?: string | null;
+  voucherPercent?: number | null;
+  voucherLabel?: string | null;
+  isAutoRenew?: boolean;
   status: string;
   rawStatus?: string;
   gateway?: string;
@@ -94,6 +105,7 @@ interface InvoiceDetail {
     name: string;
     quantity: number;
     unitPriceVnd: number;
+    discountVnd?: number;
     totalVnd: number;
   };
 }
@@ -466,6 +478,9 @@ export function AdminFinanceView() {
           amountVnd: selectedInvoice.amountVnd,
           status: mappedStatus,
           paymentMethod: selectedInvoice.paymentMethod,
+          originalAmountVnd: selectedInvoice.originalAmountVnd,
+          discountVnd: selectedInvoice.discountVnd,
+          voucherLabel: selectedInvoice.voucherLabel,
         },
         selectedInvoice.customer
       );
@@ -543,25 +558,43 @@ export function AdminFinanceView() {
         "Học viên",
         "Email",
         "Dịch vụ",
-        "Số tiền (VND)",
+        "Giá gốc (VND)",
+        "Giảm giá Voucher (VND)",
+        "Số tiền thực thu (VND)",
+        "Ghi chú ưu đãi",
         "Cổng thanh toán",
         "Mã GD cổng",
         "Trạng thái",
         "Ngày tạo",
       ];
       const escapeCell = (val: unknown) => `"${String(val ?? "").replace(/"/g, '""')}"`;
-      const rows = exportRows.map((o) => [
-        o.payment_reference || `LC${o.id.slice(0, 6).toUpperCase()}`,
-        o.id,
-        o.customer_name,
-        o.customer_email,
-        o.package_name,
-        o.amount_vnd,
-        o.gateway,
-        o.gateway_txn_id || "",
-        o.status,
-        new Date(o.created_at).toLocaleString("vi-VN"),
-      ]);
+      const rows = exportRows.map((o) => {
+        const hasVoucher = Number(o.discount_vnd || 0) > 0;
+        const originalVnd = hasVoucher
+          ? (o.original_amount_vnd ?? (Number(o.amount_vnd || 0) + Number(o.discount_vnd || 0)))
+          : o.amount_vnd;
+        const promoNote = [
+          o.is_auto_renew ? "Auto-Renew" : "",
+          hasVoucher ? `${o.voucher_name || "Voucher"} (-${o.voucher_percent || 0}%)` : "",
+        ]
+          .filter(Boolean)
+          .join(" | ");
+        return [
+          o.payment_reference || `LC${o.id.slice(0, 6).toUpperCase()}`,
+          o.id,
+          o.customer_name,
+          o.customer_email,
+          o.package_name,
+          originalVnd,
+          Number(o.discount_vnd || 0),
+          o.amount_vnd,
+          promoNote,
+          o.gateway,
+          o.gateway_txn_id || "",
+          o.status,
+          new Date(o.created_at).toLocaleString("vi-VN"),
+        ];
+      });
 
       const csvContent =
         "\uFEFF" +
@@ -801,7 +834,12 @@ export function AdminFinanceView() {
                         </TableCell>
 
                         <TableCell className="py-3.5 font-bold text-sm tabular-nums text-foreground">
-                          {formatVND(Number(order.amount_vnd || 0))}
+                          <div>{formatVND(Number(order.amount_vnd || 0))}</div>
+                          {Number(order.discount_vnd || 0) > 0 && (
+                            <div className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                              Gốc {formatVND(Number(order.original_amount_vnd ?? (Number(order.amount_vnd || 0) + Number(order.discount_vnd || 0))))} (-{order.voucher_percent || 0}%)
+                            </div>
+                          )}
                         </TableCell>
 
                         <TableCell className="py-3.5">
@@ -1141,6 +1179,14 @@ export function AdminFinanceView() {
                     </p>
                   </div>
                   <div className="text-right shrink-0">
+                    {Number(selectedInvoice.discountVnd || 0) > 0 && selectedInvoice.originalAmountVnd && (
+                      <div className="text-xs text-muted-foreground space-y-0.5 mb-1">
+                        <p className="line-through tabular-nums">{formatVND(selectedInvoice.originalAmountVnd)}</p>
+                        <p className="font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                          {selectedInvoice.voucherLabel || "Voucher"}: -{formatVND(Number(selectedInvoice.discountVnd || 0))}
+                        </p>
+                      </div>
+                    )}
                     <p className="text-lg font-extrabold text-primary tabular-nums">
                       {formatVND(selectedInvoice.amountVnd)}
                     </p>

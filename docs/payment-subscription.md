@@ -108,17 +108,23 @@ Hệ thống loại bỏ hoàn toàn các cổng thanh toán doanh nghiệp ph�
   - Khi bấm chọn "Thanh toán bằng Ví LexiCore", giao diện chuyển đổi trực tiếp ngay trong `QRModal` hiển thị: Số dư hiện tại, Số tiền trừ và Số dư còn lại sau giao dịch.
   - Khi người dùng bấm "Xác nhận trừ tiền", backend kiểm tra `vnd_balance >= amount_vnd`, thực hiện trừ tiền và kích hoạt gói ngay lập tức trong 1 thao tác duy nhất.
 
-### 3. Cơ chế Tự động gia hạn (Auto-Renew) & Xử lý khi thiếu số dư ví
+### 3. Cơ chế Tự động gia hạn (Auto-Renew), Tự động áp Voucher & Xử lý thiếu số dư
 - **Nguyên lý hoạt động:**
   - Người dùng có thể bật tính năng "Tự động gia hạn" tại trang Gói Hội viên (có modal xác nhận chi tiết tên gói, mức phí định kỳ và cam kết minh bạch).
   - Tính năng **chỉ áp dụng cho các gói trả phí chính thức** (thuộc 9 gói), tuyệt đối không áp dụng cho gói dùng thử (Trial) hoặc gói sự kiện miễn phí.
-  - **Thời điểm ghi nhận giao dịch thành công:** Hệ thống **chỉ tạo và ghi nhận giao dịch thành công (`SUCCESS`) vào đúng ngày hết hạn chu kỳ cũ** (lúc 00:05) khi tiền ví được trừ thành công và chu kỳ mới được kích hoạt (mã đơn `#RENEW_xxxx`). Khi bật toggle ở giữa tháng, hệ thống chỉ lưu cấu hình, không trừ tiền và không tạo đơn hàng.
+  - **Tự động áp dụng Voucher tốt nhất khi Auto-Renew:** Tại chu kỳ gia hạn `00:05 ICT`, hệ thống gọi `lockBestAutoRenewVoucher` để khóa hàng (`FOR UPDATE`) và tự động chọn `PAYMENT_VOUCHER` còn hạn có `discount_percent` cao nhất (ưu tiên voucher sắp hết hạn hơn nếu bằng `%`). Số tiền thực trừ ví là giá sau giảm (`computeDiscountedVnd`, sàn tối thiểu `2.000đ`), ghi vào `payment_orders.amount_vnd`, sinh mã đơn `LC######`, đánh dấu voucher `USED` kèm thông báo số tiền tiết kiệm được và gửi email đính kèm hóa đơn PDF. Nếu ví không đủ tiền, **voucher tuyệt đối không bị tiêu hao**.
+  - **Thời điểm ghi nhận giao dịch thành công:** Hệ thống **chỉ tạo và ghi nhận giao dịch thành công (`SUCCESS`) vào đúng ngày hết hạn chu kỳ cũ** (lúc 00:05) khi tiền ví được trừ thành công và chu kỳ mới được kích hoạt (mã giao dịch cổng `#RENEW_xxxx`). Khi bật toggle ở giữa tháng, hệ thống chỉ lưu cấu hình, không trừ tiền và không tạo đơn hàng.
 - **Xử lý khi số dư Ví LexiCore không đủ để gia hạn:**
   1. **Tự động tắt tính năng gia hạn:** Backend cập nhật ngay `auto_renew = FALSE` trong database, toggle trên giao diện người dùng tự động chuyển về trạng thái **TẮT** để tránh quét trừ tiền lặp lại.
   2. **Ghi nhận giao dịch Thất bại (FAILED):** Tạo 1 bản ghi trong `payment_orders` với `status = 'FAILED'`, `gateway = 'WALLET'`, mã đơn `#FAIL_xxxx` để hiển thị minh bạch trong bảng Lịch sử giao dịch.
   3. **Gửi thông báo In-app:** Bắn thông báo quả chuông nêu rõ số dư hiện tại không đủ và thông báo đã tắt tính năng tự động gia hạn.
   4. **Gửi Email thông báo chính thức:** Gửi email đến hòm thư người dùng qua Resend, trong mail ghi rõ: *"Hệ thống đã tự động tắt tính năng tự động gia hạn trên tài khoản của bạn để tránh phát sinh lỗi. Bạn vui lòng nạp thêm tiền vào ví để duy trì đặc quyền."*
   5. **Chuyển gói về Miễn phí:** Gói cước hết hạn chu kỳ sẽ tự động chuyển về hạng `FREE`, tuyệt đối không trừ âm tiền ví hay phát sinh nợ phí.
+
+### 3.1 Áp dụng Voucher Thanh Toán (`PAYMENT_VOUCHER`) & Bảo toàn dòng tiền thật
+- **Phạm vi áp dụng:** Chỉ áp dụng cho gói Hội viên (`SUBSCRIPTION`), gói nạp `COIN_PACK`, `DIAMOND_PACK` trên cả SePay VietQR (`QRModal`), Ví LexiCore và Auto-Renew. **Chặn hoàn toàn trên giao dịch Nạp tiền Ví (`pkg_wallet_topup` / `wallet-topup`)** và gói Trial miễn phí nhằm giữ chuẩn ví tiền thật 1:1 và chống giảm giá kép.
+- **Chống dùng trùng song song:** Khi một `voucherId` được tiêu thụ (`markUserVoucherUsed`), mọi đơn `PENDING` khác gắn cùng `voucherId` tự động bị hủy (`CANCELLED`) trong cùng transaction. Mức thanh toán sau giảm tối thiểu là `2.000đ` để tương thích chuẩn chuyển khoản Napas 247.
+- **Nhất quán chứng từ tiền thật:** Toàn bộ DB (`payment_orders.amount_vnd`), Lịch sử giao dịch, Doanh thu Admin (`SUM(amount_vnd)`), file CSV, Popup hóa đơn (`GET /api/payment/invoice/:orderId`), file PDF tải về từ web (`invoiceGenerator.ts`) và **Email biên lai đính kèm file Hóa đơn PDF (`invoice-pdf.service.ts`)** đều hạch toán chính xác số tiền thực trả sau giảm kèm chi tiết `Giá gốc` và `Giảm giá Voucher`. Riêng nội dung HTML email xác nhận giao dịch không in chi tiết tiền thật mà đính kèm file `Invoice_<orderCode>.pdf` và hướng dẫn học viên vào mục **Gói Hội viên → Lịch sử giao dịch** trên web để tải hóa đơn.
 
 ### 4. Nạp tiền vào Ví LexiCore qua VietQR (SePay)
 - **Nguyên lý:** Người dùng nhập số tiền linh hoạt (tối thiểu 10.000đ, tối đa 50.000.000đ) để nạp thêm số dư VNĐ vào Ví LexiCore.
@@ -181,9 +187,10 @@ Hệ thống loại bỏ hoàn toàn các cổng thanh toán doanh nghiệp ph�
 | **PATCH** | `/api/payment/my-subscription` | User | Cập nhật cài đặt tự động gia hạn (`auto_renew`) và nhắc nhở email (`email_reminder`) |
 | **GET** | `/api/payment/my-transactions` | User | Lấy lịch sử giao dịch (định dạng hiển thị cho bảng lịch sử) |
 | **DELETE** | `/api/payment/order/:orderId` | User | Huỷ đơn hàng đang chờ thanh toán (`PENDING`) của chính người dùng |
-| **POST** | `/api/payment/sepay/init` | User | Khởi tạo đơn thanh toán gói qua VietQR SePay (`{ packageId }`) |
-| **POST** | `/api/payment/wallet/topup` | User | Khởi tạo đơn nạp tiền vào Ví LexiCore qua VietQR SePay (`{ amountVnd }`) |
-| **POST** | `/api/payment/wallet/pay` | User | Thanh toán gói cước bằng số dư Ví LexiCore (`{ packageId }`) |
+| **GET** | `/api/payment/my-vouchers` | User | Lấy danh sách `PAYMENT_VOUCHER` đang còn hạn để tự động chọn / đổi khi thanh toán |
+| **POST** | `/api/payment/sepay/init` | User | Khởi tạo đơn thanh toán gói qua VietQR SePay (`{ packageId, voucherId? }`) |
+| **POST** | `/api/payment/wallet/topup` | User | Khởi tạo đơn nạp tiền vào Ví LexiCore qua VietQR SePay (`{ amountVnd }`, không áp Voucher) |
+| **POST** | `/api/payment/wallet/pay` | User | Thanh toán gói cước bằng số dư Ví LexiCore (`{ packageId, voucherId? }`) |
 | **POST** | `/api/payment/trial/activate` | User | Kích hoạt gói dùng thử Pro 3 ngày chào mừng |
 | **POST** | `/api/payment/campaign/claim` | User | Nhận quà sự kiện chiến dịch miễn phí từ Admin (`{ campaignId }`) |
 | **GET** | `/api/payment/order-status/:orderId` | User | Polling kiểm tra trạng thái đơn hàng (PENDING / SUCCESS / FAILED) |
@@ -196,12 +203,13 @@ Hệ thống loại bỏ hoàn toàn các cổng thanh toán doanh nghiệp ph�
 
 ## 7. THIẾT KẾ CƠ SỞ DỮ LIỆU LIÊN QUAN
 
-Module thanh toán được cấu thành từ 4 bảng MySQL chính trong `schema.sql`:
+Module thanh toán được cấu thành từ 5 bảng MySQL chính trong `schema.sql`:
 
 1. **`credit_packages`:** Danh mục các gói bán (hội viên, nạp coin/diamond), quản lý giá tiền, khuyến mãi (`sale_percent`, `sale_ends_at`), và khung giờ chiến dịch (`is_trial`, `available_from`, `available_until`).
-2. **`payment_orders`:** Lưu vết toàn bộ đơn hàng giao dịch, lưu mã tham chiếu `payment_reference`, cổng thanh toán (`gateway`: `SEPAY`, `WALLET`, `MOCK`), trạng thái đơn (`PENDING`, `SUCCESS`, `FAILED`, `CANCELLED`) và thông tin phản hồi từ webhook. Các đơn `MOCK` được tự động loại trừ khỏi mọi báo cáo doanh thu tiền thật tại Admin Finance và Admin Dashboard.
+2. **`payment_orders`:** Lưu vết toàn bộ đơn hàng giao dịch, lưu mã tham chiếu `payment_reference`, cổng thanh toán (`gateway`: `SEPAY`, `WALLET`, `MOCK`), trạng thái đơn (`PENDING`, `SUCCESS`, `FAILED`, `CANCELLED`), `metadata` giảm giá Voucher / bù trừ Prorated và thông tin phản hồi từ webhook. Các đơn `MOCK` được tự động loại trừ khỏi mọi báo cáo doanh thu tiền thật tại Admin Finance và Admin Dashboard.
 3. **`user_subscription`:** Quản lý gói cước kích hoạt của từng user (quan hệ 1-1 với `users`), lưu ngày bắt đầu, ngày hết hạn, cấu hình tự động gia hạn (`auto_renew`) và thông báo qua email (`email_reminder`).
-4. **`payment_announcements`:** Quản lý các thông báo, chính sách khuyến mãi hoặc thông tin chi tiết quyền lợi hiển thị trên Tab "Thông tin" của `SubscriptionModal`.
+4. **`user_vouchers`:** Quản lý từng Voucher sở hữu (`SHOP_VOUCHER`, `PAYMENT_VOUCHER`) kèm nguồn nhận (`STORE`, `MYSTERY_BOX`, `EVENT_CAMPAIGN`), phần trăm giảm, hạn sử dụng `expires_at` và trạng thái (`ACTIVE`, `USED`, `EXPIRED`).
+5. **`payment_announcements`:** Quản lý các thông báo, chính sách khuyến mãi hoặc thông tin chi tiết quyền lợi hiển thị trên Tab "Thông tin" của `SubscriptionModal`.
 
 ---
 
@@ -228,8 +236,8 @@ Khác với `subscription_campaigns` (tặng gói hội viên), `reward_campaign
 | :--- | :--- |
 | `coin` | Cộng thẳng vào `wallets.coin_balance`, ghi log `billing_transactions` |
 | `diamond` | Cộng thẳng vào `wallets.diamond_balance`, ghi log `billing_transactions` |
-| `item` | Thêm vào `user_items` với số lượng 1 (hoặc tăng thêm nếu là STREAK_FREEZE/RESTORE) |
-| `item` (đã có) | Cộng thay thế bằng `fallback_coin` vào `coin_balance` |
+| `item` | Thêm vào `user_items` với số lượng 1 (hoặc cộng dồn nếu là Booster tiêu hao); riêng nếu là Voucher (`SHOP_VOUCHER`/`PAYMENT_VOUCHER`) sẽ phát hành thẳng bản ghi vào `user_vouchers` kèm thời hạn mới (`EVENT_CAMPAIGN`) mà không rơi về `fallback_coin` |
+| `item` (đã có — đồ vĩnh viễn) | Cộng thay thế bằng `fallback_coin` vào `coin_balance` |
 
 Luồng nhận quà: Người dùng mở Bell thông báo -> thấy thông báo loại `reward` -> nhấn "Nhận quà ngay" -> `RewardClaimModal` hiện ra -> gọi `POST /api/payment/reward-campaign/claim`. Backend kiểm tra `UNIQUE KEY (user_id, reward_campaign_id)` để đảm bảo idempotent, toàn bộ xử lý chạy trong MySQL Transaction ACID.
 

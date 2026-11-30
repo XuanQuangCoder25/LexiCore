@@ -20,6 +20,7 @@ import {
     autoRenewFailedTemplate,
 } from './templates/billing.template';
 import { studyReminderTemplate } from './templates/reminder.template';
+import { generateInvoicePdfBuffer } from './invoice-pdf.service';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -216,18 +217,76 @@ export const sendSubscriptionSuccessEmail = async (params: {
     packageName: string;
     orderCode: string;
     amountVnd: number;
-    durationDays: number;
-    expiresAt: string;
+    originalAmountVnd?: number | null;
+    discountVnd?: number;
+    voucherLabel?: string | null;
+    paymentMethod?: string;
+    date?: string;
+    durationDays?: number;
+    expiresAt?: string;
+    isAutoRenew?: boolean;
 }) => {
-    const { toEmail, ...templateParams } = params;
+    const {
+        toEmail,
+        fullName,
+        packageName,
+        orderCode,
+        amountVnd,
+        originalAmountVnd,
+        discountVnd,
+        voucherLabel,
+        paymentMethod = 'Chuyển khoản VietQR (SePay)',
+        date,
+        durationDays,
+        expiresAt,
+        isAutoRenew = false,
+    } = params;
+
     try {
+        let pdfBuffer: Buffer | null = null;
+        try {
+            pdfBuffer = await generateInvoicePdfBuffer({
+                orderCode,
+                date: date || new Date().toLocaleString('vi-VN'),
+                customerName: fullName || 'Học viên LexiCore',
+                customerEmail: toEmail,
+                itemName: packageName,
+                amountVnd,
+                originalAmountVnd,
+                discountVnd,
+                voucherLabel,
+                paymentMethod,
+                status: 'PAID',
+            });
+        } catch (pdfErr) {
+            console.warn(`[Email] Không thể tạo file PDF đính kèm cho đơn #${orderCode}:`, pdfErr);
+        }
+
         const data = await resend.emails.send({
             from: SENDERS.BILLING,
             to: toEmail,
-            subject: `Xác nhận thanh toán thành công gói ${params.packageName}`,
-            html: subscriptionSuccessTemplate(templateParams),
+            subject: `Xác nhận giao dịch thành công #${orderCode} - ${packageName}`,
+            html: subscriptionSuccessTemplate({
+                fullName,
+                packageName,
+                orderCode,
+                paymentMethod,
+                durationDays,
+                expiresAt,
+                isAutoRenew,
+            }),
+            ...(pdfBuffer
+                ? {
+                      attachments: [
+                          {
+                              filename: `Invoice_${orderCode}.pdf`,
+                              content: pdfBuffer,
+                          },
+                      ],
+                  }
+                : {}),
         });
-        console.log(`[Email] Gửi xác nhận thanh toán thành công đến ${toEmail}:`, data);
+        console.log(`[Email] Gửi xác nhận thanh toán thành công (+PDF) đến ${toEmail}:`, data);
         return data;
     } catch (error) {
         console.error(`[Email] Lỗi khi gửi xác nhận thanh toán đến ${toEmail}:`, error);

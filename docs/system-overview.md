@@ -84,17 +84,19 @@
 ## 4. MODULE ECONOMY & CỬA HÀNG
 
 **File chính:**
-- `backend/modules/economy/economy-repository.ts` — Logic mua, mở Rương Bí Ẩn, trang bị, bật/tắt Booster & khôi phục chuỗi 48h
+- `backend/modules/economy/economy-repository.ts` — Logic mua (kèm áp `SHOP_VOUCHER`), mở Rương Bí Ẩn (rơi Booster/Voucher), trang bị, bật/tắt Booster & khôi phục chuỗi 48h
+- `backend/modules/economy/voucher-service.ts` — Quản lý phát hành, khóa hàng (`FOR UPDATE`), áp dụng giảm giá (`SHOP_VOUCHER`/`PAYMENT_VOUCHER`), tự động áp Voucher khi Auto-Renew, hết hạn & tách metadata giảm giá hóa đơn
 - `backend/modules/admin/gamification-admin.controller.ts` — CRUD admin
-- `frontend/src/app/components/dashboard/StoreView.tsx` + `frontend/src/app/utils/itemTypeMeta.ts`
+- `frontend/src/app/components/dashboard/StoreView.tsx` + `frontend/src/app/utils/itemTypeMeta.ts` + `frontend/src/app/components/shared/ItemVisual.tsx`
 
 **API (User):**
 ```text
-GET  /api/store/items          -> Danh sách vật phẩm (kèm is_owned, purchased_today cho Mystery Box)
-GET  /api/store/inventory      -> Kho đồ của user (kèm trạng thái is_active cho Boosters)
-POST /api/store/buy/:itemId    -> Mua vật phẩm hoặc mở MYSTERY_BOX (1 lần/ngày UTC+7, Transaction + Row-level Locking)
+GET  /api/store/items          -> Danh sách vật phẩm (kèm is_owned, owned_quantity, discount_percent, duration_days, purchased_today)
+GET  /api/store/inventory      -> Kho đồ của user (kèm trạng thái is_active cho Boosters và từng voucher ACTIVE còn hạn trong user_vouchers)
+POST /api/store/buy/:itemId    -> Mua vật phẩm (hỗ trợ body { voucherId? }) hoặc mở MYSTERY_BOX (1 lần/ngày UTC+7, Transaction + Row-level Locking)
 POST /api/store/equip/:itemId  -> Trang bị Avatar/Cover
 POST /api/store/use/:itemId    -> Bật/tắt Boosters (STREAK_FREEZE, EXP_BOOSTER, COIN_BOOSTER, RANK_BOOST, RANK_SHIELD) hoặc dùng STREAK_RESTORE trong 48h
+GET  /api/payment/my-vouchers  -> Lấy danh sách PAYMENT_VOUCHER còn hạn để áp dụng khi thanh toán VNĐ (SePay / Ví LexiCore)
 ```
 
 **API (Admin — `/api/admin/gamification`):**
@@ -291,13 +293,13 @@ Chính sách mua/nâng cấp, bảng giá, Prorated → xem [payment-subscriptio
 - Badge đơn chờ duyệt: `GET /api/admin/stats/pending`
 
 **AdminEconomyView — Shop & Gamification (4 tab chính + tab con gạch chân):**
-- Cửa hàng (Items): Lọc theo danh mục (`Tất cả`, `Avatar`, `Ảnh bìa`, `Boosters`), badge màu & icon đồng bộ từ `itemTypeMeta.ts`, hiển thị tiền tệ `LexiCoin` / `Kim cương`, CRUD vật phẩm (9 loại `ENUM`), upload ảnh Cloudinary, Modal chi tiết tự đổi khung preview theo loại (`1:1` tròn cho Avatar, `16:9` cho Ảnh bìa, `1:1` vuông cho Boosters), Soft delete toggle
+- Cửa hàng (Items): Lọc theo danh mục (`Tất cả`, `Avatar`, `Ảnh bìa`, `Boosters`, `Voucher`), badge màu & icon đồng bộ từ `ItemVisual.tsx`/`itemTypeMeta.ts` (có fallback icon khi URL ảnh trống hoặc lỗi), hiển thị tiền tệ `LexiCoin` / `Kim cương`, CRUD vật phẩm (11 loại `ENUM` gồm `discount_percent` và `duration_days` cho Voucher), upload ảnh Cloudinary, Modal chi tiết tự đổi khung preview theo loại (`1:1` tròn cho Avatar, `16:9` cho Ảnh bìa, `1:1` vuông cho Boosters/Voucher), Soft delete toggle
 - Bộ sưu tập (Collections): CRUD collections + ẩn/hiện (`PUT /api/admin/gamification/collections/:id/toggle`)
 - Nhiệm vụ (Goals): Lọc gạch chân `Hàng ngày` / `Hàng tuần`, giao diện card dùng Lucide icon động & `Zap` cho EXP, CRUD + Xóa (`DELETE`), đọc Metric Registry `GOAL` từ `GET /api/admin/gamification/metrics` và giới hạn cứng tối đa **3 nhiệm vụ `DAILY` + 3 nhiệm vụ `WEEKLY`** hoạt động đồng thời
 - Thành tựu (Achievements): Lọc gạch chân 4 nhóm (`Học tập`, `Chuỗi ngày`, `Thách đấu`, `Bộ sưu tập`), CRUD + ẩn/hiện + Xóa (`DELETE`), hỗ trợ Metric Registry dài hạn (`ACHIEVEMENT`) và đồng bộ `collection_items:<collection_id>`
 
 **AdminFinanceView — Tài chính & Hóa đơn (3 tab):**
-- Đơn hàng (`GET /api/admin/finance/orders`): Bảng giao dịch VNĐ phân trang, tìm kiếm mã `LC{n}`/tên/email, lọc trạng thái & cổng thanh toán, mở Popup hóa đơn (`GET /api/payment/invoice/:orderId`) & tải PDF/xuất CSV, duyệt kích hoạt thủ công (`POST /api/admin/finance/orders/:orderId/approve`) hoặc hủy (`POST /api/admin/finance/orders/:orderId/cancel`) đơn `PENDING`
+- Đơn hàng (`GET /api/admin/finance/orders`): Bảng giao dịch VNĐ phân trang, tìm kiếm mã `LC{n}`/tên/email, lọc trạng thái & cổng thanh toán, hiển thị số tiền thực thu kèm giá gốc & giảm giá Voucher (nếu có), mở Popup hóa đơn (`GET /api/payment/invoice/:orderId`) & tải PDF/xuất CSV, duyệt kích hoạt thủ công (`POST /api/admin/finance/orders/:orderId/approve`, tự động tiêu thụ Voucher & gửi email hóa đơn PDF) hoặc hủy (`POST /api/admin/finance/orders/:orderId/cancel`) đơn `PENDING`
 - Hội viên & Ví VNĐ (`GET /api/admin/finance/subscriptions`, `GET /api/admin/finance/wallets`): Theo dõi gói trả phí đang hoạt động và danh sách ví VNĐ giữ số dư; loại trừ `gateway = 'MOCK'` khỏi tổng doanh thu thật
 
 **AdminDashboardView — Bảng điều khiển Phân tích (`GET /api/admin/dashboard?period=6m|12m`):**
@@ -316,9 +318,10 @@ Chính sách mua/nâng cấp, bảng giá, Prorated → xem [payment-subscriptio
 
 **File chính:**
 - `backend/modules/email/email.service.ts`: Đầu mối gửi thư duy nhất, quản lý Resend client và danh sách địa chỉ người gửi (SENDERS).
+- `backend/modules/email/invoice-pdf.service.ts`: Bộ sinh file Hóa đơn PDF (`PDFKit` + font Unicode `dejavu-fonts-ttf`) đính kèm trực tiếp vào email xác nhận mọi giao dịch tiền thật thành công.
 - `backend/modules/email/templates/layout.template.ts`: Master Layout bao bọc khung chuẩn cho toàn bộ email (Header logo thương hiệu LexiCore, vùng nội dung động, Footer bản quyền và liên hệ hỗ trợ).
 - `backend/modules/email/templates/auth.template.ts`: Mẫu mã xác thực OTP, thông báo kích hoạt tài khoản thành công, thông báo khóa tài khoản (Banned), và mẫu thư quản trị gửi trực tiếp (Direct Message).
-- `backend/modules/email/templates/billing.template.ts`: Biên lai SePay thành công, thông báo gói sắp hết hạn (3 ngày), cảnh báo tự động gia hạn thất bại do số dư ví không đủ.
+- `backend/modules/email/templates/billing.template.ts`: Thông báo giao dịch thành công (không đưa chi tiết tiền thật vào nội dung HTML mà đính kèm file Hóa đơn PDF + nhắc tải tại Lịch sử giao dịch), thông báo gói sắp hết hạn (3 ngày), cảnh báo tự động gia hạn thất bại do số dư ví không đủ.
 - `backend/modules/email/templates/reminder.template.ts`: Thông báo nhắc học tập hàng ngày theo giờ cài đặt, cảnh báo duy trì chuỗi Streak.
 - `backend/modules/email/templates/creator.template.ts`: Thông báo phê duyệt đơn Creator, thông báo từ chối đơn Creator (kèm lý do), thông báo đình chỉ quyền sáng tạo Creator.
 
@@ -336,7 +339,7 @@ Chính sách mua/nâng cấp, bảng giá, Prorated → xem [payment-subscriptio
 | Kích hoạt tài khoản | `AUTH` | `accountActivatedTemplate` | Xác minh mã OTP thành công |
 | Khóa tài khoản User | `AUTH` | `userBannedTemplate` | Admin khóa tài khoản tại HR View |
 | Thư trực tiếp từ Admin | `NO_REPLY` | `customDirectMessageTemplate` | Admin gửi thư trực tiếp tại HR View |
-| Biên lai thanh toán | `BILLING` | `subscriptionSuccessTemplate` | SePay Webhook xử lý nạp/mua gói thành công |
+| Biên lai giao dịch (+PDF) | `BILLING` | `subscriptionSuccessTemplate` | Mọi đơn tiền thật `SUCCESS` (SePay, Ví LexiCore, Auto-Renew, Duyệt tay Admin) — đính kèm `Invoice_<orderCode>.pdf` |
 | Nhắc gói sắp hết hạn | `BILLING` | `subscriptionExpiryTemplate` | Cronjob 09:00 sáng (trước 72 giờ) |
 | Cảnh báo gia hạn lỗi | `BILLING` | `autoRenewFailedTemplate` | Cronjob 00:05 gia hạn thất bại vì ví thiếu tiền |
 | Nhắc học duy trì Streak | `REMINDER` | `studyReminderTemplate` | Notification Cronjob quét theo giờ user cài đặt |
@@ -350,8 +353,8 @@ Chính sách mua/nâng cấp, bảng giá, Prorated → xem [payment-subscriptio
 
 | Lịch | Tác vụ | File |
 |---|---|---|
-| `0 0 * * *` (00:00 ICT) | Dọn dẹp `sale_percent` / `sale_ends_at` đã hết hạn | `subscription-cron.ts` |
-| `5 0 * * *` (00:05 ICT) | Auto-renew gói hội viên qua Ví, đánh dấu EXPIRED | `subscription-cron.ts` |
+| `0 0 * * *` (00:00 ICT) | Dọn dẹp `sale_percent` hết hạn và đánh dấu `EXPIRED` cho Voucher quá hạn (`expireStaleUserVouchers`) | `subscription-cron.ts` |
+| `5 0 * * *` (00:05 ICT) | Auto-renew gói hội viên qua Ví (tự chọn Voucher tốt nhất + gửi mail hóa đơn PDF), đánh dấu EXPIRED | `subscription-cron.ts` |
 | `0 9 * * *` (09:00 ICT) | Gửi email + in-app nhắc gói sắp hết hạn trong 72h | `subscription-cron.ts` |
 | `*/10 * * * *` (mỗi 10 phút) | Ping `/health` để tránh Render cold start | `utils/keep-alive.ts` |
 | `*/10 * * * *` (mỗi 10 phút) | GitHub Actions ping từ bên ngoài (lớp dự phòng) | `.github/workflows/keep-alive.yml` |
@@ -365,7 +368,7 @@ Chính sách mua/nâng cấp, bảng giá, Prorated → xem [payment-subscriptio
 LexiCore/
 ├── backend/
 │   ├── config/            # Kết nối MySQL, MongoDB, Redis
-│   ├── database/          # schema.sql, upgrade_store_boosters.sql & migration_gamification_rewards.sql
+│   ├── database/          # schema.sql, upgrade_store_boosters.sql, migration_gamification_rewards.sql & migration_vouchers.sql
 │   ├── errors/            # AppError class
 │   ├── middlewares/       # requireAuth, requireRole, errorHandler, multer
 │   ├── modules/
@@ -376,8 +379,8 @@ LexiCore/
 │   │   ├── course/        # Khóa học (Creator + Student routes)
 │   │   ├── creator/       # Creator Studio, đơn đăng ký
 │   │   ├── dashboard/     # Tổng quan trang chủ
-│   │   ├── economy/       # Cửa hàng, kho đồ, mua, trang bị, bật/tắt Booster, Rương bí ẩn
-│   │   ├── email/         # Resend service, SENDERS mapping, Master Layout và templates (auth, creator, billing, reminder)
+│   │   ├── economy/       # Cửa hàng, kho đồ, Voucher (voucher-service.ts), Rương bí ẩn
+│   │   ├── email/         # Resend service, invoice-pdf.service.ts, Master Layout và templates (auth, creator, billing, reminder)
 │   │   ├── exam/          # Exam Builder, bài kiểm tra
 │   │   ├── gamification/  # Goals, Achievements, Collections, Leaderboard
 │   │   ├── notification/  # In-app + email notifications

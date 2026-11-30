@@ -92,6 +92,12 @@ interface Transaction {
   description: string;
   amountVnd: number;
   status: "SUCCESS" | "PENDING" | "FAILED" | "CANCELLED";
+  gateway?: "SEPAY" | "WALLET" | "MOCK";
+  paymentMethod?: string;
+  originalAmountVnd?: number | null;
+  discountVnd?: number;
+  voucherLabel?: string | null;
+  isAutoRenew?: boolean;
 }
 
 // ============================================================
@@ -609,6 +615,10 @@ function TransactionTable({
           description: txn.description,
           amountVnd: txn.amountVnd,
           status: txn.status,
+          paymentMethod: txn.paymentMethod,
+          originalAmountVnd: txn.originalAmountVnd,
+          discountVnd: txn.discountVnd,
+          voucherLabel: txn.voucherLabel,
         },
         customerInfo
       );
@@ -661,8 +671,31 @@ function TransactionTable({
                 <TableRow key={txn.orderId} className="hover:bg-muted/40">
                   <TableCell className="font-mono text-xs font-semibold text-muted-foreground">#{txn.id}</TableCell>
                   <TableCell className="text-xs text-muted-foreground whitespace-nowrap">{txn.date}</TableCell>
-                  <TableCell className="text-xs font-medium">{txn.description}</TableCell>
-                  <TableCell className="text-xs font-bold text-right whitespace-nowrap">{formatVND(txn.amountVnd)}</TableCell>
+                  <TableCell className="text-xs font-medium">
+                    <div>{txn.description}</div>
+                    {(txn.voucherLabel || txn.isAutoRenew) && (
+                      <div className="flex flex-wrap items-center gap-1 mt-1">
+                        {txn.isAutoRenew && (
+                          <span className="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/25">
+                            Gia hạn tự động
+                          </span>
+                        )}
+                        {txn.voucherLabel && Number(txn.discountVnd || 0) > 0 && (
+                          <span className="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
+                            {txn.voucherLabel} (-{formatVND(Number(txn.discountVnd || 0))})
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-xs font-bold text-right whitespace-nowrap">
+                    <div>{formatVND(txn.amountVnd)}</div>
+                    {Number(txn.discountVnd || 0) > 0 && txn.originalAmountVnd && (
+                      <div className="text-[11px] font-normal line-through text-muted-foreground">
+                        {formatVND(txn.originalAmountVnd)}
+                      </div>
+                    )}
+                  </TableCell>
                   <TableCell className="text-center"><StatusBadge status={txn.status} /></TableCell>
                   <TableCell className="text-right">
                     {txn.status === "PENDING" ? (

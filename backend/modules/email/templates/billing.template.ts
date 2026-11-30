@@ -3,74 +3,86 @@ import { emailLayout } from './layout.template';
 
 const clientUrl = process.env.CLIENT_URL || 'https://lexicore.site';
 
-// Email xác nhận thanh toán thành công gói hội viên
+// Email xác nhận giao dịch thanh toán thành công (không đưa chi tiết tiền thật vào nội dung HTML, đính kèm PDF hóa đơn)
 export const subscriptionSuccessTemplate = ({
     fullName,
     packageName,
     orderCode,
-    amountVnd,
+    paymentMethod = 'Chuyển khoản VietQR (SePay)',
     durationDays,
     expiresAt,
+    isAutoRenew = false,
 }: {
     fullName: string;
     packageName: string;
     orderCode: string;
-    amountVnd: number;
-    durationDays: number;
-    expiresAt: string;
+    paymentMethod?: string;
+    durationDays?: number;
+    expiresAt?: string;
+    isAutoRenew?: boolean;
 }) => {
-    const formattedAmount = `${amountVnd.toLocaleString('vi-VN')} ₫`;
-    const formattedDate = new Date(expiresAt).toLocaleDateString('vi-VN', {
-        day: '2-digit', month: '2-digit', year: 'numeric',
-    });
+    const formattedExpiry = expiresAt
+        ? new Date(expiresAt).toLocaleDateString('vi-VN', {
+              day: '2-digit',
+              month: '2-digit',
+              year: 'numeric',
+          })
+        : null;
+
+    const serviceDisplay = durationDays && durationDays > 0
+        ? `${packageName} (${durationDays} ngày)`
+        : packageName;
+
+    const introText = isAutoRenew
+        ? `Chào <strong>${fullName || 'bạn'}</strong>, hệ thống đã tự động gia hạn thành công dịch vụ <strong>${packageName}</strong> cho tài khoản của bạn.`
+        : `Chào <strong>${fullName || 'bạn'}</strong>, giao dịch cho dịch vụ <strong>${packageName}</strong> của bạn đã được hệ thống xử lý và kích hoạt thành công.`;
 
     const bodyHtml = `
 <h1 style="font-size: 22px; font-weight: 800; color: #0f172a; margin: 0 0 14px 0; letter-spacing: -0.5px;">
-    Thanh toán thành công!
+    Giao dịch thành công!
 </h1>
 
 <p style="color: #475569; font-size: 14px; margin: 0 0 20px 0; line-height: 1.6;">
-    Chào <strong>${fullName || 'bạn'}</strong>, giao dịch nâng cấp gói hội viên của bạn đã được hệ thống kích hoạt thành công. Dưới đây là thông tin chi tiết đơn hàng của bạn:
+    ${introText}
 </p>
 
-<!-- BẢNG CHI TIẾT ĐƠN HÀNG (Phong cách phẳng, tối giản) -->
-<table style="width: 100%; border-collapse: collapse; margin-bottom: 24px; font-size: 14px; background-color: #f8fafc; border-radius: 8px; overflow: hidden; border: 1px solid #e2e8f0;">
+<!-- BẢNG TÓM TẮT GIAO DỊCH (Không chứa số tiền thật, chi tiết nằm trong file PDF đính kèm) -->
+<table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 14px; background-color: #f8fafc; border-radius: 8px; overflow: hidden; border: 1px solid #e2e8f0;">
     <tr style="border-bottom: 1px solid #e2e8f0;">
-        <td style="padding: 12px 16px; color: #64748b; font-weight: 500;">Mã đơn hàng</td>
-        <td style="padding: 12px 16px; font-weight: 700; text-align: right; font-family: monospace; color: #0f172a;">${orderCode}</td>
+        <td style="padding: 12px 16px; color: #64748b; font-weight: 500;">Mã giao dịch</td>
+        <td style="padding: 12px 16px; font-weight: 700; text-align: right; font-family: monospace; color: #0f172a;">#${orderCode}</td>
     </tr>
     <tr style="border-bottom: 1px solid #e2e8f0;">
-        <td style="padding: 12px 16px; color: #64748b; font-weight: 500;">Gói dịch vụ</td>
-        <td style="padding: 12px 16px; font-weight: 700; text-align: right; color: #0f172a;">${packageName} (${durationDays} ngày)</td>
+        <td style="padding: 12px 16px; color: #64748b; font-weight: 500;">Dịch vụ</td>
+        <td style="padding: 12px 16px; font-weight: 700; text-align: right; color: #0f172a;">${serviceDisplay}</td>
     </tr>
-    <tr style="border-bottom: 1px solid #e2e8f0;">
-        <td style="padding: 12px 16px; color: #64748b; font-weight: 500;">Số tiền thanh toán</td>
-        <td style="padding: 12px 16px; font-weight: 800; text-align: right; color: #16a34a; font-size: 15px;">${formattedAmount}</td>
+    <tr${formattedExpiry ? ' style="border-bottom: 1px solid #e2e8f0;"' : ''}>
+        <td style="padding: 12px 16px; color: #64748b; font-weight: 500;">Phương thức thanh toán</td>
+        <td style="padding: 12px 16px; font-weight: 600; text-align: right; color: #0f172a;">${paymentMethod}</td>
     </tr>
-    <tr style="border-bottom: 1px solid #e2e8f0;">
-        <td style="padding: 12px 16px; color: #64748b; font-weight: 500;">Phương thức</td>
-        <td style="padding: 12px 16px; font-weight: 600; text-align: right; color: #0f172a;">Chuyển khoản VietQR (SePay)</td>
-    </tr>
+    ${formattedExpiry ? `
     <tr>
         <td style="padding: 12px 16px; color: #64748b; font-weight: 500;">Hạn sử dụng đến</td>
-        <td style="padding: 12px 16px; font-weight: 700; text-align: right; color: #0f172a;">${formattedDate}</td>
+        <td style="padding: 12px 16px; font-weight: 700; text-align: right; color: #059669;">${formattedExpiry}</td>
     </tr>
+    ` : ''}
 </table>
 
-<p style="color: #475569; font-size: 14px; margin: 0 0 24px 0; line-height: 1.6;">
-    Toàn bộ đặc quyền học tập không giới hạn (AI Voice, kiểm tra phát âm chi tiết, mở khóa tất cả các bộ từ vựng Arena) đã sẵn sàng để bạn trải nghiệm.
-</p>
+<div style="background-color: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 14px 16px; margin-bottom: 22px; font-size: 13px; color: #1e3a8a; line-height: 1.6;">
+    <strong>Hóa đơn điện tử (PDF):</strong> Chúng tôi đã đính kèm file hóa đơn chính thức <strong>Invoice_${orderCode}.pdf</strong> ngay trong email này để bạn xem đầy đủ thông tin thanh toán.<br/>
+    Bạn cũng có thể truy cập website LexiCore tại mục <strong>Gói Hội viên &rarr; Lịch sử giao dịch</strong> bất cứ lúc nào để xem lại và tải về hóa đơn.
+</div>
 
 <div style="margin: 0 0 8px 0;">
     <a href="${clientUrl}" style="background-color: #4f46e5; color: #ffffff; text-decoration: none; padding: 12px 28px; border-radius: 8px; font-weight: 700; font-size: 14px; display: inline-block;">
-        Vào học ngay bây giờ
+        Mở LexiCore &amp; Xem Lịch sử giao dịch
     </a>
 </div>
 `;
 
     return emailLayout({
-        title: `Xác nhận thanh toán thành công gói ${packageName}`,
-        badgeText: 'Hóa đơn',
+        title: `Xác nhận giao dịch thành công #${orderCode} - ${packageName}`,
+        badgeText: 'Hóa đơn điện tử',
         badgeColor: '#ecfdf5',
         badgeTextColor: '#047857',
         bodyHtml,

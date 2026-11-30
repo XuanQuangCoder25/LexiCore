@@ -11,7 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import {
   CircleDollarSign,
   Gem,
-  ShoppingBag,
+  Backpack,
   Flame,
   CheckCircle2,
   Lock,
@@ -369,7 +369,7 @@ export function StoreView({
           onChange={setActiveMainTab}
           tabs={[
             { value: "store", label: "Store", icon: Store },
-            { value: "inventory", label: "My Items", icon: ShoppingBag, badge: inventory.length },
+            { value: "inventory", label: "Inventory", icon: Backpack, badge: inventory.length },
           ]}
         />
       </div>
@@ -396,7 +396,7 @@ export function StoreView({
                 onClick={() => setActiveMainTab("inventory")}
                 className="h-7 rounded-lg text-xs border-emerald-500/40 bg-background/80 hover:bg-background"
               >
-                Xem túi đồ
+                Xem Inventory
               </Button>
             )}
           </motion.div>
@@ -434,7 +434,6 @@ export function StoreView({
                 const isPermanentOwned = isPermanent && Boolean(owned);
                 const isMysteryBox = item.type === "MYSTERY_BOX";
                 const isMysteryOpenedToday = isMysteryBox && Boolean(item.purchased_today);
-                const ownedQty = Number(item.owned_quantity || 0);
 
                 const isDiamond = String(item.price_type || "COIN").toUpperCase() === "DIAMOND";
                 const currentCurrencyBalance = isDiamond ? diamondBalance : balance;
@@ -487,21 +486,8 @@ export function StoreView({
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <div className="text-center flex-1 flex flex-col items-center justify-start min-w-0 w-full cursor-default">
-                              <div className="h-6 flex items-center justify-center gap-1.5 mb-1.5 w-full overflow-hidden">
+                              <div className="h-6 flex items-center justify-center mb-1.5 w-full overflow-hidden">
                                 <ItemTypeBadge type={item.type} />
-                                {isVoucherItem && Number(item.discount_percent || 0) > 0 ? (
-                                  <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 whitespace-nowrap">
-                                    -{item.discount_percent}%
-                                  </span>
-                                ) : isMysteryBox && item.is_weekend ? (
-                                  <span className="inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 whitespace-nowrap">
-                                    Cuối tuần
-                                  </span>
-                                ) : !isPermanent && ownedQty > 0 ? (
-                                  <span className="inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-muted text-muted-foreground border whitespace-nowrap">
-                                    Đang có: {ownedQty}
-                                  </span>
-                                ) : null}
                               </div>
 
                               <p className="font-semibold leading-tight truncate w-full px-1">
@@ -685,13 +671,8 @@ export function StoreView({
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <div className="flex-1 min-w-0 cursor-default">
-                              <div className="flex items-center gap-1.5 mb-1 overflow-hidden">
+                              <div className="flex items-center mb-1 overflow-hidden">
                                 <ItemTypeBadge type={item.type} />
-                                {isVoucher && Number(item.discount_percent || 0) > 0 && (
-                                  <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 whitespace-nowrap">
-                                    -{item.discount_percent}%
-                                  </span>
-                                )}
                               </div>
                               <p className="font-semibold text-sm truncate leading-tight">{item.name}</p>
                               <div className="h-4 mt-0.5 flex items-center">
@@ -772,13 +753,14 @@ export function StoreView({
                           {isToggleBooster && (
                             <Button
                               size="sm"
-                              variant={isBoosterActive ? "default" : "outline"}
+                              variant={isBoosterActive ? "secondary" : "default"}
                               disabled={isBusy}
                               onClick={() => handleUseOrToggleItem(item)}
-                              className={`h-8 rounded-full px-3.5 text-xs font-semibold gap-1.5 ${
+                              title={isBoosterActive ? "Nhấn để tắt kích hoạt" : "Kích hoạt vật phẩm"}
+                              className={`h-8 rounded-full text-xs font-semibold gap-1.5 ${
                                 isBoosterActive
-                                  ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                                  : ""
+                                  ? "px-3.5 text-muted-foreground hover:bg-secondary/80"
+                                  : "px-4 bg-emerald-500 hover:bg-emerald-600 text-white shadow-sm"
                               }`}
                             >
                               {isBusy ? (
@@ -1085,7 +1067,7 @@ export function StoreView({
                     }}
                     className="bg-emerald-600 hover:bg-emerald-700 text-white"
                   >
-                    Xem trong My Items
+                    Xem trong Inventory
                   </Button>
                 </div>
               </motion.div>

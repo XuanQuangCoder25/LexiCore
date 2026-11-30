@@ -70,7 +70,7 @@ function computeDiscountedCheckoutVnd(baseVnd: number, discountPercent: number) 
   const base = Math.max(0, Math.round(baseVnd));
   if (base <= 0 || discountPercent <= 0) return { finalPrice: base, discountVnd: 0 };
   const rawDiscount = Math.floor((base * discountPercent) / 100);
-  const finalPrice = Math.min(base, Math.max(1000, Math.round((base - rawDiscount) / 100) * 100));
+  const finalPrice = Math.min(base, Math.max(2000, Math.round((base - rawDiscount) / 100) * 100));
   return { finalPrice, discountVnd: Math.max(0, base - finalPrice) };
 }
 
@@ -240,8 +240,9 @@ export function QRModal({
     return () => {
       cancelled = true;
     };
+    // Chỉ tải lại danh sách voucher khi modal mở hoặc đổi gói thanh toán
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, pkg?.id, vouchersReady, selectedVoucherId]);
+  }, [open, pkg?.id]);
 
   // Bước 2: Khởi tạo thanh toán SePay khi đã sẵn sàng Voucher (tự động tạo lại QR nếu user đổi Voucher)
   useEffect(() => {
@@ -534,7 +535,11 @@ export function QRModal({
                     <span className="font-semibold">- {formatVND(upgradeInfo.unusedOldValue)}</span>
                   </div>
                   <div className="flex justify-between font-bold border-t border-amber-500/20 pt-1 text-foreground text-xs">
-                    <span>Số tiền chênh lệch cần thanh toán:</span>
+                    <span>
+                      {voucherPricing.discountVnd > 0
+                        ? "Chênh lệch (trước Voucher):"
+                        : "Số tiền chênh lệch cần thanh toán:"}
+                    </span>
                     <span className="text-sm font-extrabold text-primary">{formatVND(upgradeInfo.finalPrice)}</span>
                   </div>
                 </div>

@@ -1,6 +1,7 @@
 import { pool } from '../../config/mysql';
 import { v4 as uuidv4 } from 'uuid';
 import { RowDataPacket } from 'mysql2';
+import { extractOrderDiscountMeta, formatPaymentGatewayLabel } from '../economy/voucher-service';
 
 // ============================================================
 // Types
@@ -61,6 +62,12 @@ export interface UserTransaction {
     description: string; // tên gói hoặc nội dung
     amountVnd: number;
     status: 'SUCCESS' | 'PENDING' | 'FAILED' | 'CANCELLED';
+    gateway?: 'SEPAY' | 'WALLET' | 'MOCK';
+    paymentMethod?: string;
+    originalAmountVnd?: number | null;
+    discountVnd?: number;
+    voucherLabel?: string | null;
+    isAutoRenew?: boolean;
 }
 
 // Bậc ưu tiên gói hội viên
@@ -190,6 +197,7 @@ export async function getInvoiceByOrderId(orderId: string): Promise<any | null> 
             po.amount_vnd,
             po.gateway,
             po.gateway_txn_id,
+            po.metadata,
             po.status,
             po.created_at,
             po.updated_at,
@@ -293,6 +301,8 @@ export async function getUserTransactions(userId: string, limit = 30): Promise<U
             cp.coin_amount,
             cp.diamond_amount,
             po.amount_vnd,
+            po.gateway,
+            po.metadata,
             po.status
          FROM payment_orders po
          LEFT JOIN credit_packages cp ON po.package_id = cp.id
@@ -320,6 +330,14 @@ export async function getUserTransactions(userId: string, limit = 30): Promise<U
 
         // Nội dung giao dịch: chỉ hiển thị đúng tên gói
         const description = (r.package_name as string) || 'Gói dịch vụ';
+        const actualAmountVnd = Number(r.amount_vnd);
+        const discountMeta = extractOrderDiscountMeta(r.metadata, actualAmountVnd);
+        const voucherLabel =
+            discountMeta.discountVnd > 0
+                ? discountMeta.voucherPercent
+                    ? `Voucher -${discountMeta.voucherPercent}%`
+                    : (discountMeta.voucherName || 'Voucher')
+                : null;
 
         // Mã đơn gọn gàng: ưu tiên mã đơn LCxxx, nếu chưa có thì lấy 8 ký tự đầu của UUID
         const displayId = r.payment_reference 
@@ -331,10 +349,16 @@ export async function getUserTransactions(userId: string, limit = 30): Promise<U
             orderId: r.id as string,   // UUID thực để gọi API huỷ
             date: dateStr,
             description,
-            amountVnd: Number(r.amount_vnd),
+            amountVnd: actualAmountVnd,
             status: (['SUCCESS', 'PENDING', 'CANCELLED'].includes(status)
                 ? status
                 : 'FAILED') as UserTransaction['status'],
+            gateway: r.gateway as UserTransaction['gateway'],
+            paymentMethod: formatPaymentGatewayLabel(r.gateway as string),
+            originalAmountVnd: discountMeta.discountVnd > 0 ? discountMeta.originalAmountVnd : null,
+            discountVnd: discountMeta.discountVnd,
+            voucherLabel,
+            isAutoRenew: discountMeta.isAutoRenew,
         });
 
         if (formatted.length >= limit) break;

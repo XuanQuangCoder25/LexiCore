@@ -72,8 +72,8 @@ const FALLBACK_RANK_TIERS: RankTierDetail[] = [
         order: 4,
         threshold: 400,
         badgeFile: 'rank-platinum-2.png',
-        mascot: 'Sói Đầu Đàn Hào Quang',
-        meaning: 'Bản lĩnh thủ lĩnh tối thượng, chuẩn bị bứt phá lên hàng bảo thạch.',
+        mascot: 'Tê Giác Giáp Bạch Kim',
+        meaning: 'Sức mạnh xung kích bất khả chiến bại, chuẩn bị bứt phá lên hàng bảo thạch.',
         color: '#00f0ff',
     },
     {

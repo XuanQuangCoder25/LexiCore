@@ -36,6 +36,8 @@ import {
     lockAndValidateUserVoucher,
     markUserVoucherUsed,
     computeDiscountedVnd,
+    extractOrderDiscountMeta,
+    formatPaymentGatewayLabel,
 } from '../economy/voucher-service';
 
 function toVoucherAppError(err: any): AppError | null {
@@ -434,6 +436,11 @@ export const payWithWallet = async (userId: string, packageId: string, voucherId
         }
 
         await conn.commit();
+
+        dispatchOrderSuccessEmail(orderId).catch((err) => {
+            console.error('[Wallet Pay] Lỗi gửi email biên lai PDF:', err);
+        });
+
         return {
             success: true,
             orderId,
@@ -902,21 +909,10 @@ export const handleSepayWebhook = async (
         await conn.commit();
         console.log(`[SePay Webhook] Kích hoạt thành công đơn hàng ${order.id} (${matchRef})!`);
 
-        // Gửi email biên lai tự động nếu là gói SUBSCRIPTION và user có email
-        if (order.package_type === 'SUBSCRIPTION' && order.user_email) {
-            const expiresAtDate = new Date(Date.now() + (Number(order.duration_days) || 30) * 86400 * 1000).toISOString();
-            sendSubscriptionSuccessEmail({
-                toEmail: order.user_email,
-                fullName: order.user_full_name || 'Học viên',
-                packageName: order.package_name || 'Hội viên LexiCore',
-                orderCode: matchRef,
-                amountVnd: Number(order.amount_vnd),
-                durationDays: Number(order.duration_days) || 30,
-                expiresAt: expiresAtDate,
-            }).catch(err => {
-                console.error('[SePay Webhook] Lỗi gửi email biên lai:', err);
-            });
-        }
+        // Gửi email xác nhận giao dịch kèm file Hóa đơn PDF cho mọi đơn thành công (Subscription, Coin/Diamond, Nạp ví)
+        dispatchOrderSuccessEmail(order.id).catch((err) => {
+            console.error('[SePay Webhook] Lỗi gửi email biên lai PDF:', err);
+        });
 
         return {
             success: true,
@@ -1014,6 +1010,68 @@ export const getMyOrders = async (userId: string) => {
     return getUserOrders(userId, 20);
 };
 
+/**
+ * Gửi email xác nhận giao dịch kèm file Hóa đơn PDF đính kèm cho bất kỳ đơn hàng thành công nào
+ * (SePay VietQR, Ví LexiCore, Auto-Renew, hoặc Admin duyệt thủ công).
+ */
+export const dispatchOrderSuccessEmail = async (
+    orderId: string,
+    opts?: { expiresAt?: string }
+): Promise<void> => {
+    const invoice = await getInvoiceByOrderId(orderId);
+    if (!invoice || !invoice.customer_email || Number(invoice.amount_vnd) <= 0) return;
+
+    const actualAmountVnd = Number(invoice.amount_vnd);
+    const discountMeta = extractOrderDiscountMeta(invoice.metadata, actualAmountVnd);
+    const orderCode = invoice.payment_reference || `LC${String(invoice.order_id).slice(0, 6).toUpperCase()}`;
+    const originalAmountVnd =
+        discountMeta.discountVnd > 0 && discountMeta.originalAmountVnd
+            ? discountMeta.originalAmountVnd
+            : actualAmountVnd;
+    const voucherLabel =
+        discountMeta.discountVnd > 0
+            ? discountMeta.voucherPercent
+                ? `${discountMeta.voucherName || 'Voucher Thanh Toán'} (-${discountMeta.voucherPercent}%)`
+                : (discountMeta.voucherName || 'Voucher Thanh Toán')
+            : null;
+
+    let resolvedExpiresAt = opts?.expiresAt;
+    if (!resolvedExpiresAt && invoice.package_type === 'SUBSCRIPTION') {
+        try {
+            const sub = await getUserSubscription(String(invoice.user_id));
+            if (sub?.expires_at) {
+                resolvedExpiresAt = new Date(sub.expires_at).toISOString();
+            }
+        } catch {
+            // Bỏ qua nếu không truy vấn được ngày hết hạn
+        }
+        if (!resolvedExpiresAt && Number(invoice.duration_days || 0) > 0) {
+            resolvedExpiresAt = new Date(Date.now() + Number(invoice.duration_days) * 86400 * 1000).toISOString();
+        }
+    }
+
+    const baseGatewayLabel = formatPaymentGatewayLabel(invoice.gateway);
+    const paymentMethod = discountMeta.isAutoRenew
+        ? `${baseGatewayLabel} (Gia hạn tự động)`
+        : baseGatewayLabel;
+
+    await sendSubscriptionSuccessEmail({
+        toEmail: String(invoice.customer_email),
+        fullName: String(invoice.customer_name || 'Học viên'),
+        packageName: String(invoice.package_name || 'Nạp tiền Ví LexiCore'),
+        orderCode,
+        amountVnd: actualAmountVnd,
+        originalAmountVnd,
+        discountVnd: discountMeta.discountVnd,
+        voucherLabel,
+        paymentMethod,
+        date: new Date(invoice.created_at).toLocaleString('vi-VN'),
+        durationDays: invoice.package_type === 'SUBSCRIPTION' ? Number(invoice.duration_days || 0) : undefined,
+        expiresAt: resolvedExpiresAt,
+        isAutoRenew: discountMeta.isAutoRenew,
+    });
+};
+
 // ============================================================
 // Invoice (Hóa đơn điện tử)
 // ============================================================
@@ -1026,23 +1084,37 @@ export const getInvoiceData = async (userId: string, orderId: string, isAdmin: b
     if (!isAdmin && String(invoice.user_id) !== String(userId)) {
         throw new AppError('Bạn không có quyền truy cập hóa đơn này', 403);
     }
+    const actualAmountVnd = Number(invoice.amount_vnd);
+    const discountMeta = extractOrderDiscountMeta(invoice.metadata, actualAmountVnd);
+    const unitPriceVnd =
+        discountMeta.discountVnd > 0 && discountMeta.originalAmountVnd
+            ? discountMeta.originalAmountVnd
+            : actualAmountVnd;
+    const voucherLabel =
+        discountMeta.discountVnd > 0
+            ? discountMeta.voucherPercent
+                ? `${discountMeta.voucherName || 'Voucher Thanh Toán'} (-${discountMeta.voucherPercent}%)`
+                : (discountMeta.voucherName || 'Voucher Thanh Toán')
+            : null;
+
     return {
         invoiceNumber: `Invoice_${invoice.payment_reference || invoice.order_id.slice(0, 8).toUpperCase()}`,
         orderId: invoice.order_id,
         orderCode: invoice.payment_reference || `LC${invoice.order_id.slice(0, 6).toUpperCase()}`,
         date: new Date(invoice.created_at).toLocaleString('vi-VN'),
         updatedAt: invoice.updated_at ? new Date(invoice.updated_at).toLocaleString('vi-VN') : undefined,
-        amountVnd: Number(invoice.amount_vnd),
+        amountVnd: actualAmountVnd,
+        originalAmountVnd: unitPriceVnd,
+        discountVnd: discountMeta.discountVnd,
+        voucherName: discountMeta.voucherName,
+        voucherPercent: discountMeta.voucherPercent,
+        voucherLabel,
+        isAutoRenew: discountMeta.isAutoRenew,
         status: invoice.status === 'SUCCESS' ? 'PAID' : invoice.status,
         rawStatus: invoice.status,
         gateway: invoice.gateway,
         gatewayTxnId: invoice.gateway_txn_id || null,
-        paymentMethod:
-            invoice.gateway === 'WALLET'
-                ? 'Ví LexiCore'
-                : invoice.gateway === 'MOCK'
-                    ? 'Thanh toán thử nghiệm (Mock)'
-                    : 'Chuyển khoản VietQR (SePay)',
+        paymentMethod: formatPaymentGatewayLabel(invoice.gateway),
         seller: {
             companyName: 'CÔNG TY CỔ PHẦN CÔNG NGHỆ LEXICORE',
             taxCode: '52300055_52300054',
@@ -1058,8 +1130,9 @@ export const getInvoiceData = async (userId: string, orderId: string, isAdmin: b
         item: {
             name: invoice.package_name || 'Nạp tiền Ví LexiCore',
             quantity: 1,
-            unitPriceVnd: Number(invoice.amount_vnd),
-            totalVnd: Number(invoice.amount_vnd),
+            unitPriceVnd,
+            discountVnd: discountMeta.discountVnd,
+            totalVnd: actualAmountVnd,
         },
     };
 };

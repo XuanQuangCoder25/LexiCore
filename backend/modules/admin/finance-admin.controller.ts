@@ -6,6 +6,8 @@ import {
     creditWalletAfterPurchase,
     topupWalletVnd,
 } from '../payment/payment.repository';
+import { extractOrderDiscountMeta, markUserVoucherUsed } from '../economy/voucher-service';
+import { dispatchOrderSuccessEmail } from '../payment/payment.service';
 
 const db = pool as any;
 
@@ -91,6 +93,7 @@ export const getFinanceOrders = async (req: Request, res: Response, next: NextFu
                 po.gateway,
                 po.status,
                 po.gateway_txn_id,
+                po.metadata,
                 po.created_at,
                 po.updated_at
              FROM payment_orders po
@@ -101,6 +104,18 @@ export const getFinanceOrders = async (req: Request, res: Response, next: NextFu
              LIMIT ${pageSize} OFFSET ${offset}`,
             params
         );
+
+        const enrichedOrders = (orderRows as any[]).map((row) => {
+            const discountMeta = extractOrderDiscountMeta(row.metadata, Number(row.amount_vnd || 0));
+            return {
+                ...row,
+                original_amount_vnd: discountMeta.originalAmountVnd,
+                discount_vnd: discountMeta.discountVnd,
+                voucher_name: discountMeta.voucherName,
+                voucher_percent: discountMeta.voucherPercent,
+                is_auto_renew: discountMeta.isAutoRenew,
+            };
+        });
 
         const [summaryRows] = await db.execute(
             `SELECT
@@ -118,7 +133,7 @@ export const getFinanceOrders = async (req: Request, res: Response, next: NextFu
 
         res.json({
             success: true,
-            data: orderRows,
+            data: enrichedOrders,
             pagination: { page, pageSize, total, totalPages },
             summary: {
                 totalSuccessVnd: Number(summary.total_success_vnd || 0),
@@ -208,6 +223,9 @@ export const approvePendingOrderManually = async (req: Request, res: Response, n
         if (isWalletTopup) {
             await topupWalletVnd(conn, order.user_id, Number(order.amount_vnd));
         } else {
+            if (existingMeta?.voucherId) {
+                await markUserVoucherUsed(conn, String(existingMeta.voucherId), order.id);
+            }
             if (order.package_type === 'SUBSCRIPTION' && order.tier && order.duration_days) {
                 const isUpgrade = Boolean(existingMeta?.isUpgrade);
                 await activateSubscription(
@@ -244,6 +262,11 @@ export const approvePendingOrderManually = async (req: Request, res: Response, n
         );
 
         await conn.commit();
+
+        dispatchOrderSuccessEmail(order.id).catch((emailErr) => {
+            console.error('[Admin Finance] Lỗi gửi email biên lai PDF sau duyệt tay:', emailErr);
+        });
+
         res.json({
             success: true,
             message: `Đã xác nhận và kích hoạt thành công đơn ${orderCode}.`,
