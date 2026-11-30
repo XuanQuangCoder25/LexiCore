@@ -6,6 +6,7 @@ import { Label } from "../ui/label";
 import { Textarea } from "../ui/textarea";
 import { Card, CardContent } from "../ui/card";
 import { Badge } from "../ui/badge";
+import { FadeSlideIn, ProfileSkeleton, AchievementsGridSkeleton, MotionSkeleton } from "../ui/motion";
 import {
   Loader2, Mail, Calendar, User, XCircle, Clock, Upload, GraduationCap, Flame,
   CircleDollarSign, Gem, Trophy, Info, Crown, Medal, Copy, Check, ShieldCheck,
@@ -101,6 +102,8 @@ export const CopyButton = ({ textToCopy }: CopyButtonProps) => {
 
 export function ProfileView() {
   const [loading, setLoading] = useState(true);
+  const [loadingAchievements, setLoadingAchievements] = useState(true);
+  const [loadingCreatorApp, setLoadingCreatorApp] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [userData, setUserData] = useState<any>(null);
@@ -127,28 +130,47 @@ export function ProfileView() {
     );
   };
 
-  const fetchData = async () => {
+  const fetchData = async (waitForApp = false) => {
     try {
       setLoading(true);
-      let currentUser: any = null;
+      setLoadingAchievements(true);
+      setLoadingCreatorApp(true);
 
-      const userRes = await fetch("/api/auth/me", { credentials: "include" });
-      if (userRes.ok) {
-        currentUser = await userRes.json();
-        setUserData(currentUser);
-      }
+      // Tối ưu: Bắn toàn bộ API song song ngay từ t=0 (không đợi /api/auth/me tuần tự).
+      // Tab Tổng quan chỉ đợi nhóm dữ liệu cốt lõi; Thành tựu & Creator tải nền để không chặn giao diện.
+      const appPromise = fetch("/api/creator/my-application", { credentials: "include" })
+        .then(async (res) => {
+          if (res.ok) {
+            const app = await res.json();
+            setAppData(app.data);
+          }
+        })
+        .catch(() => null)
+        .finally(() => setLoadingCreatorApp(false));
 
-      const [appRes, lbRes, arenaRes, tiersRes, achRes] = await Promise.all([
-        fetch("/api/creator/my-application", { credentials: "include" }).catch(() => null),
-        currentUser ? fetch("/api/gamification/leaderboard", { credentials: "include" }).catch(() => null) : Promise.resolve(null),
-        currentUser ? arenaService.getMyProfile().catch(() => null) : Promise.resolve(null),
+      fetch("/api/gamification/achievements", { credentials: "include" })
+        .then(async (res) => {
+          if (res.ok) {
+            const achJson = await res.json();
+            if (achJson.success && Array.isArray(achJson.data)) {
+              setAchievements(achJson.data);
+            }
+          }
+        })
+        .catch(() => null)
+        .finally(() => setLoadingAchievements(false));
+
+      const [userRes, lbRes, arenaRes, tiersRes] = await Promise.all([
+        fetch("/api/auth/me", { credentials: "include" }).catch(() => null),
+        fetch("/api/gamification/leaderboard", { credentials: "include" }).catch(() => null),
+        arenaService.getMyProfile().catch(() => null),
         arenaService.getRankTiers().catch(() => []),
-        currentUser ? fetch("/api/gamification/achievements", { credentials: "include" }).catch(() => null) : Promise.resolve(null),
       ]);
 
-      if (appRes && appRes.ok) {
-        const app = await appRes.json();
-        setAppData(app.data);
+      let currentUser: any = null;
+      if (userRes && userRes.ok) {
+        currentUser = await userRes.json();
+        setUserData(currentUser);
       }
 
       if (lbRes && lbRes.ok && currentUser) {
@@ -169,11 +191,8 @@ export function ProfileView() {
         setRankTiers(tiersRes);
       }
 
-      if (achRes && achRes.ok) {
-        const achJson = await achRes.json();
-        if (achJson.success && Array.isArray(achJson.data)) {
-          setAchievements(achJson.data);
-        }
+      if (waitForApp) {
+        await appPromise;
       }
     } catch (err) {
       console.error(err);
@@ -268,7 +287,7 @@ export function ProfileView() {
         setSuccessMsg("Đã gửi đơn đăng ký thành công!");
         setReason("");
         setQualifications("");
-        await fetchData();
+        await fetchData(true);
       }
     } catch (err) {
       setErrorMsg("Lỗi kết nối đến máy chủ.");
@@ -279,9 +298,9 @@ export function ProfileView() {
 
   if (loading) {
     return (
-      <div className="flex h-full items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
+      <FadeSlideIn key="profile-skeleton">
+        <ProfileSkeleton />
+      </FadeSlideIn>
     );
   }
 
@@ -340,6 +359,7 @@ export function ProfileView() {
   };
 
   return (
+    <FadeSlideIn key="profile-content">
     <div className="max-w-5xl mx-auto space-y-6 pb-12">
       {/* ── Cover Photo (giữ nguyên nền gradient mặc định) ── */}
       <div className="w-full h-56 md:h-72 lg:h-80 rounded-2xl bg-gradient-to-r from-slate-800 via-indigo-950 to-slate-900 shadow-sm relative overflow-hidden flex items-center justify-center">
@@ -403,7 +423,6 @@ export function ProfileView() {
             id: "achievements",
             label: "Năng lực & Thành tựu",
             Icon: Trophy,
-            badge: achievements.length > 0 ? `${unlockedAchievements.length}/${achievements.length}` : undefined,
           },
           {
             id: "creator",
@@ -455,10 +474,10 @@ export function ProfileView() {
         {activeTab === "overview" && (
           <motion.div
             key="profile-tab-overview"
-            initial={{ opacity: 0, x: 16 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -16 }}
-            transition={{ duration: 0.25, ease: "easeOut" }}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.22, ease: "easeOut" }}
             className="space-y-6"
           >
             {/* Card 1: Thông tin cá nhân */}
@@ -729,10 +748,10 @@ export function ProfileView() {
         {activeTab === "achievements" && (
           <motion.div
             key="profile-tab-achievements"
-            initial={{ opacity: 0, x: 16 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -16 }}
-            transition={{ duration: 0.25, ease: "easeOut" }}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.22, ease: "easeOut" }}
             className="space-y-6"
           >
             {/* Card 2b: Hồ sơ Năng lực (Pro Analytics) */}
@@ -752,12 +771,20 @@ export function ProfileView() {
                       Hồ sơ năng lực (Pro Analytics)
                     </h2>
                   </div>
-                  {hasProAnalytics ? (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 w-fit">
-                      <Crown className="h-3.5 w-3.5" />
-                      Đã mở khóa ({userData?.tier})
-                    </span>
-                  ) : (
+                  {hasProAnalytics ? (() => {
+                    const TierIcon = tierBadge?.Icon || Crown;
+                    return (
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border w-fit ${
+                          tierBadge?.className ||
+                          "bg-sky-500/12 text-sky-600 dark:text-sky-400 border-sky-500/35"
+                        }`}
+                      >
+                        <TierIcon className="h-3.5 w-3.5" />
+                        Đã mở khóa ({userData?.tier})
+                      </span>
+                    );
+                  })() : (
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25 w-fit">
                       <Lock className="h-3.5 w-3.5" />
                       Đặc quyền PRO & ELITE
@@ -848,7 +875,9 @@ export function ProfileView() {
                   />
                 )}
 
-                {sortedAchievements.length === 0 ? (
+                {loadingAchievements && sortedAchievements.length === 0 ? (
+                  <AchievementsGridSkeleton count={3} />
+                ) : sortedAchievements.length === 0 ? (
                   <div className="text-center py-8 text-sm text-muted-foreground">
                     Chưa có dữ liệu thành tựu. Hãy bắt đầu luyện tập để mở khóa huy hiệu đầu tiên!
                   </div>
@@ -932,10 +961,10 @@ export function ProfileView() {
         {activeTab === "creator" && (
           <motion.div
             key="profile-tab-creator"
-            initial={{ opacity: 0, x: 16 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -16 }}
-            transition={{ duration: 0.25, ease: "easeOut" }}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.22, ease: "easeOut" }}
           >
             {/* Card 3: Creator Application */}
             <Card>
@@ -995,6 +1024,11 @@ export function ProfileView() {
                         </div>
                       </div>
                     </div>
+                  </div>
+                ) : loadingCreatorApp && !appData ? (
+                  <div className="space-y-4 py-2">
+                    <MotionSkeleton className="h-20 w-full rounded-xl" />
+                    <MotionSkeleton className="h-24 w-full rounded-xl bg-muted/55" />
                   </div>
                 ) : appData ? (
                   <div className="space-y-6">
@@ -1137,5 +1171,6 @@ export function ProfileView() {
         )}
       </AnimatePresence>
     </div>
+    </FadeSlideIn>
   );
 }

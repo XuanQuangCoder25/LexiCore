@@ -10,6 +10,14 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 import {
+  QuestsSkeleton,
+  AchievementsGridSkeleton,
+  CollectionsGridSkeleton,
+  CollectionItemsSkeleton,
+  AchievementLeaderboardSkeleton,
+  FadeSlideIn,
+} from "../ui/motion";
+import {
   Trophy,
   Target,
   Award,
@@ -194,6 +202,7 @@ export function AchievementsView() {
   const [popupExtraCount, setPopupExtraCount] = useState(0);
   const popupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasDetectedUnlocksRef = useRef(false);
+  const collectionDetailRef = useRef<HTMLDivElement | null>(null);
 
   const [leaderboard, setLeaderboard] = useState<LeaderboardUser[]>([]);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(true);
@@ -343,6 +352,10 @@ export function AchievementsView() {
   const handleOpenCollection = async (col: Collection) => {
     setSelectedCollection(col);
     setLoadingItems(true);
+    // Cuộn nhẹ xuống để lộ toàn cảnh banner tiến trình + hàng avatar
+    setTimeout(() => {
+      collectionDetailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 80);
     try {
       const res = await fetch(`/api/gamification/collections/${col.id}/items`, {
         credentials: "include",
@@ -608,14 +621,14 @@ export function AchievementsView() {
         {activeHubTab === "quests" && (
           <motion.div
             key="hub-tab-quests"
-            initial={{ opacity: 0, x: 16 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -16 }}
-            transition={{ duration: 0.25, ease: "easeOut" }}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.22, ease: "easeOut" }}
             className="space-y-6"
           >
           {loading ? (
-            <div className="text-center py-12 text-muted-foreground animate-pulse">Đang tải nhiệm vụ...</div>
+            <QuestsSkeleton />
           ) : (
             <div className="space-y-6">
               {/* Daily Goals Card */}
@@ -627,7 +640,11 @@ export function AchievementsView() {
                 <CardContent className="p-6">
                   {dailyQuests.length > 0 ? (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                      {dailyQuests.map(renderQuestCard)}
+                      {dailyQuests.map((q, idx) => (
+                        <FadeSlideIn key={q.user_goal_id} delay={Math.min(idx * 0.05, 0.25)} className="h-full">
+                          {renderQuestCard(q)}
+                        </FadeSlideIn>
+                      ))}
                     </div>
                   ) : (
                     <div className="text-center text-muted-foreground py-8">Chưa có nhiệm vụ ngày nào.</div>
@@ -644,7 +661,11 @@ export function AchievementsView() {
                 <CardContent className="p-6">
                   {weeklyQuests.length > 0 ? (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                      {weeklyQuests.map(renderQuestCard)}
+                      {weeklyQuests.map((q, idx) => (
+                        <FadeSlideIn key={q.user_goal_id} delay={Math.min(idx * 0.05, 0.25)} className="h-full">
+                          {renderQuestCard(q)}
+                        </FadeSlideIn>
+                      ))}
                     </div>
                   ) : (
                     <div className="text-center text-muted-foreground py-8">Chưa có nhiệm vụ tuần nào.</div>
@@ -659,10 +680,10 @@ export function AchievementsView() {
         {activeHubTab === "achievements" && (
           <motion.div
             key="hub-tab-achievements"
-            initial={{ opacity: 0, x: 16 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -16 }}
-            transition={{ duration: 0.25, ease: "easeOut" }}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.22, ease: "easeOut" }}
             className="space-y-6"
           >
             <UnderlineTabBar
@@ -673,7 +694,7 @@ export function AchievementsView() {
             />
 
           {loadingAchievements ? (
-            <div className="text-center py-12 text-muted-foreground animate-pulse">Đang tải thành tựu...</div>
+            <AchievementsGridSkeleton count={6} />
           ) : filteredAchievements.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" style={{ perspective: "1000px" }}>
               {filteredAchievements.map((ach) => {
@@ -688,9 +709,9 @@ export function AchievementsView() {
                 return (
                   <motion.div
                     key={ach.achievement_id}
-                    initial={isFreshlyUnlocked ? { rotateY: 180, opacity: 0.4, scale: 0.94 } : false}
-                    animate={{ rotateY: 0, opacity: 1, scale: 1 }}
-                    transition={isFreshlyUnlocked ? { duration: 0.6, ease: "easeOut" } : undefined}
+                    initial={isFreshlyUnlocked ? { rotateY: 180, opacity: 0.4, scale: 0.94 } : { opacity: 0, y: 16 }}
+                    animate={{ rotateY: 0, opacity: 1, scale: 1, y: 0 }}
+                    transition={isFreshlyUnlocked ? { duration: 0.6, ease: "easeOut" } : { duration: 0.22, ease: "easeOut", delay: Math.min(filteredAchievements.indexOf(ach) * 0.04, 0.3) }}
                     className="h-full"
                   >
                     <Card
@@ -802,15 +823,22 @@ export function AchievementsView() {
         {activeHubTab === "collections" && (
           <motion.div
             key="hub-tab-collections"
-            initial={{ opacity: 0, x: 16 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -16 }}
-            transition={{ duration: 0.25, ease: "easeOut" }}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.22, ease: "easeOut" }}
             className="space-y-6"
           >
           {selectedCollection ? (
             /* ─── MÀN HÌNH CHI TIẾT BỘ SƯU TẬP ─── */
-            <div className="space-y-6 animate-in fade-in duration-300">
+            <motion.div
+              key={selectedCollection.id}
+              ref={collectionDetailRef}
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.25, ease: "easeOut" }}
+              className="space-y-6"
+            >
               <div>
                 <Button
                   variant="ghost"
@@ -895,10 +923,7 @@ export function AchievementsView() {
               })()}
 
               {loadingItems ? (
-                <div className="flex flex-col items-center justify-center py-20 text-muted-foreground gap-2">
-                  <Loader2 className="w-8 h-8 animate-spin text-primary" />
-                  <p className="text-sm">Đang tải các vật phẩm trong bộ sưu tập...</p>
-                </div>
+                <CollectionItemsSkeleton />
               ) : (
                 <div className="space-y-10">
                   {/* ─── PHẦN 1: ẢNH ĐẠI DIỆN (AVATARS) - TỈ LỆ 1:1 (6 cột desktop) ─── */}
@@ -1150,16 +1175,16 @@ export function AchievementsView() {
                   </div>
                 </div>
               )}
-            </div>
+            </motion.div>
           ) : (
             /* ─── DANH SÁCH CÁC BỘ SƯU TẬP ─── */
             <Card className="shadow-sm border">
               <CardContent className="p-6">
                 {loadingCollections ? (
-                  <div className="text-center py-12 text-muted-foreground animate-pulse">Đang tải bộ sưu tập...</div>
+                  <CollectionsGridSkeleton count={3} />
                 ) : collections.length > 0 ? (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {collections.map((col) => {
+                    {collections.map((col, colIdx) => {
                       const isUnlocked = col.is_unlocked === 1;
                       const cssVars = { "--theme-color": col.theme_color || "#3b82f6" } as React.CSSProperties;
 
@@ -1168,8 +1193,11 @@ export function AchievementsView() {
                       const progressPercent = (currentItems / totalItems) * 100;
 
                       return (
-                        <div
+                        <motion.div
                           key={col.id}
+                          initial={{ opacity: 0, y: 16 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: 0.22, ease: "easeOut", delay: Math.min(colIdx * 0.05, 0.35) }}
                           style={cssVars}
                           onClick={() => handleOpenCollection(col)}
                           className="group relative overflow-hidden rounded-xl border-2 border-border transition-all duration-300 flex flex-col hover:-translate-y-1 hover:[box-shadow:0_0_20px_var(--theme-color)] hover:border-[color:var(--theme-color)] bg-card cursor-pointer"
@@ -1232,7 +1260,7 @@ export function AchievementsView() {
                               <span className="text-primary font-semibold group-hover:underline">Xem chi tiết →</span>
                             </div>
                           </div>
-                        </div>
+                        </motion.div>
                       );
                     })}
                   </div>
@@ -1250,10 +1278,10 @@ export function AchievementsView() {
         {activeHubTab === "leaderboard" && (
           <motion.div
             key="hub-tab-leaderboard"
-            initial={{ opacity: 0, x: 16 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -16 }}
-            transition={{ duration: 0.25, ease: "easeOut" }}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.22, ease: "easeOut" }}
             className="space-y-6"
           >
           <Card className="shadow-sm border gap-0 overflow-hidden">
@@ -1275,10 +1303,7 @@ export function AchievementsView() {
 
             <CardContent className="p-0">
               {loadingLeaderboard ? (
-                <div className="flex flex-col items-center justify-center min-h-[300px] space-y-3">
-                  <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-                  <p className="text-sm text-muted-foreground">Đang tải bảng xếp hạng...</p>
-                </div>
+                <AchievementLeaderboardSkeleton rows={8} />
               ) : leaderboard.length === 0 ? (
                 <div className="text-center py-16 text-muted-foreground space-y-2">
                   <Trophy className="h-10 w-10 mx-auto opacity-30" />

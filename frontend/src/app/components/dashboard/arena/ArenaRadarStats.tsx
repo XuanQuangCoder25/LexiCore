@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { motion } from 'motion/react';
+import { FadeSlideIn, ArenaRadarStatsSkeleton } from '../../ui/motion';
 import {
   Radar,
   RadarChart,
@@ -76,10 +78,9 @@ export const ArenaRadarStats: React.FC<ArenaRadarStatsProps> = ({ onUpgradePromp
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[380px] space-y-3">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
-        <p className="text-sm text-muted-foreground font-medium">Đang tính toán chỉ số năng lực Arena...</p>
-      </div>
+      <FadeSlideIn key="radar-skeleton">
+        <ArenaRadarStatsSkeleton />
+      </FadeSlideIn>
     );
   }
 
@@ -291,6 +292,7 @@ export const ArenaRadarStats: React.FC<ArenaRadarStatsProps> = ({ onUpgradePromp
   };
 
   return (
+    <FadeSlideIn key="radar-content">
     <div className="relative w-full rounded-3xl overflow-hidden">
       {/* ── NẾU BỊ KHÓA (FREE / STARTER): HIỆN CARD KHÓA VIP MẠ VÀNG HOÀNG GIA RỰC RỠ ── */}
       {isLocked && (
@@ -644,5 +646,6 @@ export const ArenaRadarStats: React.FC<ArenaRadarStatsProps> = ({ onUpgradePromp
         </div>
       </div>
     </div>
+    </FadeSlideIn>
   );
 };

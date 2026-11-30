@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
+import { ShadowingLibrarySkeleton, FadeSlideIn } from "../ui/motion";
 import YouTube, { YouTubeEvent, YouTubePlayer } from "react-youtube";
 import { Card, CardContent } from "../ui/card";
 import { Button } from "../ui/button";
@@ -1558,8 +1559,9 @@ export function ShadowingView() {
       </Card>
 
       {isLoading ? (
-        <div className="flex justify-center py-12"><Loader2 className="h-8 w-8 animate-spin" /></div>
+        <ShadowingLibrarySkeleton count={3} />
       ) : (
+        <FadeSlideIn key="shadowing-library">
         <div className="space-y-8">
           {/* Personal Videos Section */}
           <div className="space-y-4">
@@ -1586,7 +1588,11 @@ export function ShadowingView() {
               </Card>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                {myVideos.map((video) => renderVideoCard(video, true))}
+                {myVideos.map((video, idx) => (
+                  <FadeSlideIn key={video.id} delay={Math.min(idx * 0.04, 0.25)} className="h-full">
+                    {renderVideoCard(video, true)}
+                  </FadeSlideIn>
+                ))}
               </div>
             )}
           </div>
@@ -1599,11 +1605,16 @@ export function ShadowingView() {
                 Thư viện hệ thống ({systemVideos.length})
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                {systemVideos.map((video) => renderVideoCard(video, false))}
+                {systemVideos.map((video, idx) => (
+                  <FadeSlideIn key={video.id} delay={Math.min(idx * 0.04, 0.25)} className="h-full">
+                    {renderVideoCard(video, false)}
+                  </FadeSlideIn>
+                ))}
               </div>
             </div>
           )}
         </div>
+        </FadeSlideIn>
       )}
 
       {/* Confirm Delete Dialog */}

@@ -23,7 +23,7 @@ import {
   Clock,
   Ticket,
 } from "lucide-react";
-import { ItemThumbnail, ItemTypeBadge } from "../shared/ItemVisual";
+import { ItemThumbnail, ItemTypeBadge, isFramedItemType } from "../shared/ItemVisual";
 import { StoreShimmerGrid } from "./store/StoreEffects";
 import {
   STORE_FILTER_CATEGORIES,
@@ -369,7 +369,7 @@ export function StoreView({
           onChange={setActiveMainTab}
           tabs={[
             { value: "store", label: "Store", icon: Store },
-            { value: "inventory", label: "Inventory", icon: Backpack, badge: inventory.length },
+            { value: "inventory", label: "Inventory", icon: Backpack },
           ]}
         />
       </div>
@@ -465,22 +465,35 @@ export function StoreView({
                     <Card className="relative h-full hover:shadow-lg transition-shadow duration-200">
                       <CardContent className="p-4 flex flex-col h-full">
                         {/* Khung ảnh cố định chiều cao h-36 để đồng bộ mọi loại item trên cùng một hàng */}
-                        <div className="w-full h-36 flex items-center justify-center shrink-0 mb-3">
-                          <div
-                            className={`rounded-2xl bg-secondary/30 border flex items-center justify-center overflow-hidden group ${
-                              item.type === "COVER_PHOTO" ? "w-full h-full" : "aspect-square h-36 w-36"
-                            }`}
-                          >
-                            <ItemThumbnail
-                              imageUrl={item.image_url}
-                              name={item.name}
-                              type={item.type}
-                              width={item.type === "COVER_PHOTO" ? 440 : 220}
-                              imgClassName="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
-                              fallbackIconClassName="h-10 w-10 text-muted-foreground/30"
-                            />
-                          </div>
-                        </div>
+                        {(() => {
+                          const isFramed = isFramedItemType(item.type);
+                          return (
+                            <div className="w-full h-36 flex items-center justify-center shrink-0 mb-3">
+                              <div
+                                className={`flex items-center justify-center group ${
+                                  item.type === "COVER_PHOTO"
+                                    ? "w-full h-full rounded-2xl bg-secondary/30 border overflow-hidden"
+                                    : isFramed
+                                      ? "aspect-square h-36 w-36 rounded-2xl bg-secondary/30 border overflow-hidden"
+                                      : "aspect-square h-36 w-36"
+                                }`}
+                              >
+                                <ItemThumbnail
+                                  imageUrl={item.image_url}
+                                  name={item.name}
+                                  type={item.type}
+                                  width={item.type === "COVER_PHOTO" ? 440 : 220}
+                                  extraImgClassName={
+                                    isFramed
+                                      ? "transition-transform duration-500 group-hover:scale-110"
+                                      : "p-1.5 transition-transform duration-500 group-hover:scale-110"
+                                  }
+                                  fallbackIconClassName="h-10 w-10 text-muted-foreground/30"
+                                />
+                              </div>
+                            </div>
+                          );
+                        })()}
 
                         {/* Pill + Tên + 1 dòng phụ cố định chiều cao; hover hiện mô tả chi tiết */}
                         <Tooltip>
@@ -653,20 +666,29 @@ export function StoreView({
                       }`}
                     >
                       <CardContent className="p-4 flex items-center gap-3.5 h-full">
-                        <div
-                          className={`rounded-lg bg-secondary/30 border flex items-center justify-center shrink-0 overflow-hidden ${
-                            item.type === "COVER_PHOTO" ? "aspect-video h-14" : "aspect-square h-14"
-                          }`}
-                        >
-                          <ItemThumbnail
-                            imageUrl={item.image_url}
-                            name={item.name}
-                            type={item.type}
-                            width={item.type === "COVER_PHOTO" ? 220 : 120}
-                            imgClassName="w-full h-full object-cover"
-                            fallbackIconClassName="h-6 w-6 text-muted-foreground/50"
-                          />
-                        </div>
+                        {(() => {
+                          const isFramed = isFramedItemType(item.type);
+                          return (
+                            <div
+                              className={`flex items-center justify-center shrink-0 ${
+                                item.type === "COVER_PHOTO"
+                                  ? "aspect-video h-14 rounded-lg bg-secondary/30 border overflow-hidden"
+                                  : isFramed
+                                    ? "aspect-square h-14 rounded-lg bg-secondary/30 border overflow-hidden"
+                                    : "aspect-square h-14"
+                              }`}
+                            >
+                              <ItemThumbnail
+                                imageUrl={item.image_url}
+                                name={item.name}
+                                type={item.type}
+                                width={item.type === "COVER_PHOTO" ? 220 : 120}
+                                contourSize="sm"
+                                fallbackIconClassName="h-6 w-6 text-muted-foreground/50"
+                              />
+                            </div>
+                          );
+                        })()}
 
                         <Tooltip>
                           <TooltipTrigger asChild>
@@ -835,24 +857,28 @@ export function StoreView({
             return (
               <div className="space-y-4">
                 <div className="rounded-2xl border bg-muted/40 p-4 flex flex-col items-center gap-3">
-                  <div
-                    className={`rounded-xl bg-background border flex items-center justify-center overflow-hidden shadow-sm ${
-                      confirmItem.type === "COVER_PHOTO"
-                        ? "w-full aspect-video"
-                        : confirmItem.type === "AVATAR"
-                          ? "w-44 h-44 aspect-square"
-                          : "w-24 h-24 rounded-2xl"
-                    }`}
-                  >
-                    <ItemThumbnail
-                      imageUrl={confirmItem.image_url}
-                      name={confirmItem.name}
-                      type={confirmItem.type}
-                      width={confirmItem.type === "COVER_PHOTO" ? 640 : 400}
-                      imgClassName="w-full h-full object-cover"
-                      fallbackIconClassName="h-10 w-10 text-muted-foreground/40"
-                    />
-                  </div>
+                  {(() => {
+                    const isConfirmFramed = isFramedItemType(confirmItem.type);
+                    return (
+                      <div
+                        className={`flex items-center justify-center ${
+                          confirmItem.type === "COVER_PHOTO"
+                            ? "w-full aspect-video rounded-xl bg-background border overflow-hidden shadow-sm"
+                            : isConfirmFramed
+                              ? "w-44 h-44 aspect-square rounded-2xl bg-background border overflow-hidden shadow-sm"
+                              : "w-28 h-28"
+                        }`}
+                      >
+                        <ItemThumbnail
+                          imageUrl={confirmItem.image_url}
+                          name={confirmItem.name}
+                          type={confirmItem.type}
+                          width={confirmItem.type === "COVER_PHOTO" ? 640 : 400}
+                          fallbackIconClassName="h-10 w-10 text-muted-foreground/40"
+                        />
+                      </div>
+                    );
+                  })()}
 
                   <div className="text-center space-y-1">
                     <ItemTypeBadge type={confirmItem.type} />
@@ -1008,23 +1034,44 @@ export function StoreView({
                 transition={{ type: "spring", stiffness: 300, damping: 20 }}
                 className="space-y-4 py-2"
               >
-                <div
-                  className={`mx-auto w-32 h-32 rounded-2xl border-2 flex items-center justify-center overflow-hidden shadow-lg ${
-                    isRare
-                      ? "border-amber-400 bg-amber-500/10 shadow-amber-500/25"
-                      : "border-primary/30 bg-muted/40"
-                  }`}
-                >
-                  <ItemThumbnail
-                    imageUrl={mysteryReward.image_url}
-                    name={mysteryReward.name}
-                    type={mysteryReward.type}
-                    width={256}
-                    aspectRatio="1:1"
-                    imgClassName="w-full h-full object-cover"
-                    fallbackIconClassName={`h-12 w-12 ${isRare ? "text-amber-500" : "text-primary"}`}
-                  />
-                </div>
+                {(() => {
+                  const isRewardFramed = isFramedItemType(mysteryReward.type);
+                  return (
+                    <div
+                      className={
+                        isRewardFramed
+                          ? `mx-auto w-32 h-32 rounded-2xl border-2 flex items-center justify-center overflow-hidden shadow-lg ${
+                              isRare
+                                ? "border-amber-400 bg-amber-500/10 shadow-amber-500/25"
+                                : "border-primary/30 bg-muted/40"
+                            }`
+                          : "relative mx-auto w-32 h-32 flex items-center justify-center"
+                      }
+                    >
+                      {!isRewardFramed && (
+                        <div
+                          className={`pointer-events-none absolute inset-2 rounded-full blur-xl ${
+                            isRare ? "bg-amber-400/25" : "bg-primary/15"
+                          }`}
+                        />
+                      )}
+                      <ItemThumbnail
+                        imageUrl={mysteryReward.image_url}
+                        name={mysteryReward.name}
+                        type={mysteryReward.type}
+                        width={256}
+                        aspectRatio="1:1"
+                        imgClassName={
+                          !isRewardFramed && isRare
+                            ? "relative w-full h-full object-contain drop-shadow-[0_10px_20px_rgba(245,158,11,0.45)]"
+                            : undefined
+                        }
+                        extraImgClassName={!isRewardFramed && !isRare ? "relative" : ""}
+                        fallbackIconClassName={`relative h-12 w-12 ${isRare ? "text-amber-500" : "text-primary"}`}
+                      />
+                    </div>
+                  );
+                })()}
 
                 <div className="space-y-1.5">
                   <span

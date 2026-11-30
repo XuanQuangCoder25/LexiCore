@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { motion } from 'motion/react';
+import { FadeSlideIn, ArenaLeaderboardBannerSkeleton, ArenaLeaderboardTableSkeleton } from '../../ui/motion';
 import { Card, CardContent, CardHeader, CardTitle } from '../../ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../ui/table';
 import { Avatar, AvatarFallback, AvatarImage } from '../../ui/avatar';
@@ -102,9 +104,12 @@ export const ArenaLeaderboard: React.FC = () => {
   }, []);
 
   return (
+    <FadeSlideIn>
     <div className="space-y-6">
       {/* ── Banner tóm tắt thứ hạng ── */}
-      {myRank && (
+      {loading ? (
+        <ArenaLeaderboardBannerSkeleton />
+      ) : myRank ? (
         <Card className="border bg-gradient-to-r from-primary/10 via-card to-background shadow-sm gap-0">
           <CardContent className="p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
@@ -155,7 +160,7 @@ export const ArenaLeaderboard: React.FC = () => {
             </div>
           </CardContent>
         </Card>
-      )}
+      ) : null}
 
       {/* ── Bảng xếp hạng Top 50 ── */}
       <Card className="shadow-sm border gap-0 overflow-hidden">
@@ -178,10 +183,7 @@ export const ArenaLeaderboard: React.FC = () => {
 
         <CardContent className="p-0">
           {loading ? (
-            <div className="flex flex-col items-center justify-center min-h-[300px] space-y-3">
-              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-              <p className="text-sm text-muted-foreground">Đang tải bảng xếp hạng...</p>
-            </div>
+            <ArenaLeaderboardTableSkeleton rows={8} />
           ) : players.length === 0 ? (
             <div className="text-center py-16 text-muted-foreground space-y-2">
               <Trophy className="h-10 w-10 mx-auto opacity-30" />
@@ -200,7 +202,7 @@ export const ArenaLeaderboard: React.FC = () => {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {players.map((player) => {
+                {players.map((player, idx) => {
                   const rank = player.rankPosition;
                   let rankBadge = null;
 
@@ -219,7 +221,13 @@ export const ArenaLeaderboard: React.FC = () => {
                   const rowVipClass = getEliteRowHighlightClass(player.tier);
 
                   return (
-                    <TableRow key={player.userId} className={`transition-colors ${rowVipClass || 'hover:bg-muted/50'}`}>
+                    <motion.tr
+                      key={player.userId}
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.18, ease: "easeOut", delay: Math.min(idx * 0.03, 0.4) }}
+                      className={`transition-colors ${rowVipClass || 'hover:bg-muted/50'}`}
+                    >
                       {/* Cột 1: Thứ hạng */}
                       <TableCell className="text-center align-middle font-bold">
                         {rankBadge}
@@ -281,7 +289,7 @@ export const ArenaLeaderboard: React.FC = () => {
                         </span>
                         <span className="text-xs font-semibold text-muted-foreground ml-1">LP</span>
                       </TableCell>
-                    </TableRow>
+                    </motion.tr>
                   );
                 })}
               </TableBody>
@@ -290,5 +298,6 @@ export const ArenaLeaderboard: React.FC = () => {
         </CardContent>
       </Card>
     </div>
+    </FadeSlideIn>
   );
 };

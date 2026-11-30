@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { motion } from 'motion/react';
+import { FadeSlideIn, ArenaHistorySkeleton } from '../../ui/motion';
 import { Card, CardContent } from '../../ui/card';
 import { Button } from '../../ui/button';
 import { Badge } from '../../ui/badge';
@@ -157,6 +159,7 @@ export const ArenaHistory: React.FC<ArenaHistoryProps> = ({
   }, [page, resultFilter, modeFilter]);
 
   return (
+    <FadeSlideIn>
     <div className="space-y-6">
       {/* ── Thanh công cụ trên cùng: Dropdown chọn chế độ ── */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between">
@@ -204,10 +207,7 @@ export const ArenaHistory: React.FC<ArenaHistoryProps> = ({
 
       {/* ── Danh sách các hàng trận đấu (Phong cách Valorant Match History) ── */}
       {loading ? (
-        <div className="flex flex-col items-center justify-center min-h-[300px] space-y-3">
-          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-          <p className="text-sm text-muted-foreground">Đang tải lịch sử đấu...</p>
-        </div>
+        <ArenaHistorySkeleton count={5} />
       ) : matches.length === 0 ? (
         <Card className="p-12 text-center space-y-4 border-dashed">
           <div className="w-16 h-16 rounded-full bg-muted/60 mx-auto flex items-center justify-center text-muted-foreground">
@@ -229,7 +229,7 @@ export const ArenaHistory: React.FC<ArenaHistoryProps> = ({
         </Card>
       ) : (
         <div className="space-y-3">
-          {matches.map((m) => {
+          {matches.map((m, idx) => {
             const isWin = m.myResult === 'WIN';
             const isLoss = m.myResult === 'LOSS';
             const isDraw = m.myResult === 'DRAW';
@@ -250,8 +250,11 @@ export const ArenaHistory: React.FC<ArenaHistoryProps> = ({
             }
 
             return (
-              <div
+              <motion.div
                 key={m.id}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.2, ease: "easeOut", delay: Math.min(idx * 0.04, 0.3) }}
                 className={`relative flex items-center justify-between rounded-lg border transition-all duration-200 overflow-hidden shadow-xs ${rowBgClass}`}
               >
                 {/* ── 1. BÊN TRÁI: THÔNG TIN CỦA MÌNH ── */}
@@ -431,7 +434,7 @@ export const ArenaHistory: React.FC<ArenaHistoryProps> = ({
                     )}
                   </div>
                 </div>
-              </div>
+              </motion.div>
             );
           })}
         </div>
@@ -471,5 +474,6 @@ export const ArenaHistory: React.FC<ArenaHistoryProps> = ({
         </div>
       )}
     </div>
+    </FadeSlideIn>
   );
 };

@@ -36,7 +36,7 @@ import {
   Plus,
 } from "lucide-react";
 import { optimizeImageUrl } from "../../services/arena-service";
-import { ItemThumbnail, ItemTypeBadge } from "../shared/ItemVisual";
+import { ItemThumbnail, ItemTypeBadge, isFramedItemType } from "../shared/ItemVisual";
 import {
   ITEM_TYPE_META,
   STORE_FILTER_CATEGORIES,
@@ -102,7 +102,7 @@ export interface AdminAchievement {
 
 const ITEM_TYPE_OPTIONS = Object.entries(ITEM_TYPE_META).map(([value, meta]) => ({
   value,
-  label: meta.adminLabel,
+  label: meta.label !== meta.adminLabel ? `${meta.adminLabel} (${meta.label})` : meta.adminLabel,
 }));
 
 interface MetricOption {
@@ -916,6 +916,7 @@ export function AdminView() {
                     <TableHead>Loại</TableHead>
                     <TableHead>Giá</TableHead>
                     <TableHead>Trạng thái</TableHead>
+                    <TableHead>Bộ sưu tập</TableHead>
                     <TableHead className="text-right pr-6">Hành động</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -923,17 +924,18 @@ export function AdminView() {
                   {filteredItems.map((item) => {
                     const isCover = item.type === "COVER_PHOTO";
                     const isAvatar = item.type === "AVATAR";
+                    const isFramed = isFramedItemType(item.type);
                     return (
                     <TableRow key={item.id} className="hover:bg-muted/50 transition-colors">
                       <TableCell className="font-medium pl-6 py-3">
                         <div className="flex items-center gap-3.5">
                           <div
-                            className={`h-14 shrink-0 overflow-hidden border shadow-xs flex items-center justify-center ${
+                            className={`h-14 shrink-0 flex items-center justify-center ${
                               isCover
-                                ? "w-24 rounded-lg bg-muted/40"
+                                ? "w-24 rounded-lg border bg-muted/40 shadow-xs overflow-hidden"
                                 : isAvatar
-                                  ? "w-14 rounded-full bg-muted/40"
-                                  : "w-14 rounded-xl bg-muted/40"
+                                  ? "w-14 rounded-full border bg-muted/40 shadow-xs overflow-hidden"
+                                  : "w-14"
                             }`}
                           >
                             <ItemThumbnail
@@ -941,9 +943,9 @@ export function AdminView() {
                               name={item.name}
                               type={item.type}
                               width={isCover ? 220 : 140}
-                              imgClassName={`w-full h-full ${isCover || isAvatar ? "object-cover" : "object-contain p-1"}`}
-                              fallbackIconClassName="w-5 h-5"
-                              useTintedFallback
+                              contourSize="sm"
+                              fallbackIconClassName="w-5 h-5 text-muted-foreground/50"
+                              useTintedFallback={isFramed}
                             />
                           </div>
                           <div>
@@ -958,7 +960,7 @@ export function AdminView() {
                         </div>
                       </TableCell>
                       <TableCell className="py-3">
-                        <ItemTypeBadge type={item.type} admin />
+                        <ItemTypeBadge type={item.type} />
                       </TableCell>
                       <TableCell className="font-semibold py-3">
                         <span className="inline-flex items-center gap-1.5 tabular-nums">
@@ -979,6 +981,18 @@ export function AdminView() {
                         </span>
                       </TableCell>
                       <TableCell className="py-3">{getStatusBadge(item)}</TableCell>
+                      <TableCell className="py-3">
+                        {(item.type === "AVATAR" || item.type === "COVER_PHOTO") && item.collection_name ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2 py-1 rounded-full bg-muted border border-border text-foreground/70 max-w-[160px] truncate">
+                            <BookImage className="w-3 h-3 shrink-0 text-muted-foreground" />
+                            <span className="truncate">{item.collection_name}</span>
+                          </span>
+                        ) : (item.type === "AVATAR" || item.type === "COVER_PHOTO") ? (
+                          <span className="text-xs text-muted-foreground/50 italic">Chưa gán</span>
+                        ) : (
+                          <span className="text-muted-foreground/30">—</span>
+                        )}
+                      </TableCell>
                       <TableCell className="text-right pr-6 py-3">
                         <Button variant="secondary" size="sm" onClick={() => openDetail(item)}>
                           <Eye className="w-4 h-4 mr-1.5" /> Chi tiết
@@ -1385,10 +1399,10 @@ export function AdminView() {
                 return (
                   <div className="rounded-2xl border bg-gradient-to-b from-muted/45 to-muted/15 py-5 px-4 flex flex-col items-center justify-center gap-2.5">
                     <div
-                      className={`overflow-hidden border flex items-center justify-center transition-all ${
+                      className={`flex items-center justify-center transition-all ${
                         isAvatar
-                          ? "w-32 h-32 rounded-full border-4 border-background shadow-md ring-2 ring-sky-500/25 bg-muted"
-                          : "w-32 h-32 rounded-2xl bg-background shadow-sm"
+                          ? "w-32 h-32 rounded-full border-4 border-background shadow-md ring-2 ring-sky-500/25 bg-muted overflow-hidden"
+                          : "w-32 h-32"
                       }`}
                     >
                       <ItemThumbnail
@@ -1397,13 +1411,12 @@ export function AdminView() {
                         type={previewType}
                         width={280}
                         aspectRatio="1:1"
-                        imgClassName={`w-full h-full ${isAvatar ? "object-cover" : "object-contain p-2.5"}`}
-                        fallbackIconClassName="w-8 h-8"
-                        useTintedFallback
+                        fallbackIconClassName="w-8 h-8 text-muted-foreground/50"
+                        useTintedFallback={isAvatar}
                       />
                     </div>
                     <p className="text-[11px] text-muted-foreground">
-                      {isAvatar ? "Xem trước khung Avatar (1:1)" : "Xem trước vật phẩm (1:1)"}
+                      {isAvatar ? "Xem trước khung Avatar (1:1)" : "Xem trước vật phẩm"}
                     </p>
                   </div>
                 );
@@ -1463,16 +1476,9 @@ export function AdminView() {
                         />
                       )
                     ) : field === "type" ? (
-                      (() => {
-                        const typeMeta = getItemTypeMeta(String(editFields.type ?? selectedItem.type));
-                        return (
-                          <div className="flex-1">
-                            <span className={`inline-block text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full border ${typeMeta.badgeClass}`}>
-                              {typeMeta.adminLabel}
-                            </span>
-                          </div>
-                        );
-                      })()
+                      <div className="flex-1">
+                        <ItemTypeBadge type={String(editFields.type ?? selectedItem.type)} />
+                      </div>
                     ) : field === "price_type" ? (
                       <div className="flex-1">
                         {String(editFields.price_type ?? selectedItem.price_type).toUpperCase() === "DIAMOND" ? (
@@ -1521,6 +1527,23 @@ export function AdminView() {
 
               {/* Toggle bán / ngưng bán */}
               <div className="pt-4 border-t">
+                {/* Collection selector - chỉ hiện cho Avatar và Ảnh bìa */}
+                {(String(editFields.type ?? selectedItem.type) === "AVATAR" || String(editFields.type ?? selectedItem.type) === "COVER_PHOTO") && (
+                  <div className="mb-4 flex flex-col gap-1.5 border-b pb-4">
+                    <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Thuộc bộ sưu tập</span>
+                    <select
+                      className="bg-background border rounded-md px-2 py-1.5 text-sm font-medium outline-none focus:ring-1 focus:ring-primary"
+                      value={editFields.collection_id ?? selectedItem.collection_id ?? ""}
+                      onChange={(e) => setEditFields(f => ({ ...f, collection_id: e.target.value || undefined }))}
+                    >
+                      <option value="">— Chưa gán bộ sưu tập nào —</option>
+                      {collections.map(c => (
+                        <option key={c.id} value={c.id}>{c.name}</option>
+                      ))}
+                    </select>
+                    <p className="text-[11px] text-muted-foreground">Thay đổi sẽ được lưu khi nhấn "Lưu thay đổi".</p>
+                  </div>
+                )}
                 <h3 className="text-sm font-semibold mb-3 text-muted-foreground uppercase tracking-wider">Trạng thái kinh doanh</h3>
                 <div className="flex items-center justify-between bg-muted/40 border rounded-xl p-4">
                   <div>
@@ -2482,19 +2505,34 @@ export function AdminView() {
             <div className="space-y-2">
               <label className="text-sm font-medium">Image URL</label>
               <div className="flex gap-3 items-start">
-                <div className={`rounded-lg border shrink-0 overflow-hidden bg-muted/40 shadow-xs flex items-center justify-center transition-all ${
-                  editFields.type === 'COVER_PHOTO' ? 'w-36 h-20 aspect-video' : 'w-20 h-20 aspect-square'
-                }`}>
-                  <ItemThumbnail
-                    imageUrl={editFields.image_url}
-                    name={editFields.name || "Preview"}
-                    type={editFields.type || "AVATAR"}
-                    width={editFields.type === 'COVER_PHOTO' ? 320 : 160}
-                    imgClassName="w-full h-full object-cover"
-                    fallbackIconClassName="w-7 h-7"
-                    useTintedFallback
-                  />
-                </div>
+                {(() => {
+                  const createType = editFields.type || "AVATAR";
+                  const isCreateFramed = isFramedItemType(createType);
+                  const hasCreateImage = Boolean(editFields.image_url?.trim());
+                  return (
+                    <div
+                      className={`shrink-0 flex items-center justify-center transition-all ${
+                        createType === "COVER_PHOTO"
+                          ? "w-36 h-20 aspect-video rounded-lg border bg-muted/40 shadow-xs overflow-hidden"
+                          : isCreateFramed
+                            ? "w-20 h-20 aspect-square rounded-full border bg-muted/40 shadow-xs overflow-hidden"
+                            : hasCreateImage
+                              ? "w-20 h-20 aspect-square"
+                              : "w-20 h-20 aspect-square rounded-xl border border-dashed bg-muted/20"
+                      }`}
+                    >
+                      <ItemThumbnail
+                        imageUrl={editFields.image_url}
+                        name={editFields.name || "Preview"}
+                        type={createType}
+                        width={createType === "COVER_PHOTO" ? 320 : 160}
+                        contourSize="sm"
+                        fallbackIconClassName="w-7 h-7 text-muted-foreground/50"
+                        useTintedFallback={isCreateFramed}
+                      />
+                    </div>
+                  );
+                })()}
                 <div className="flex-1 space-y-2">
                   <input
                     className="w-full p-2 rounded-md border bg-background text-sm"

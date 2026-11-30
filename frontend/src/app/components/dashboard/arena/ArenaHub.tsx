@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { motion } from 'motion/react';
+import { ArenaSkeleton, FadeSlideIn } from '../../ui/motion';
 import { Card, CardContent } from '../../ui/card';
 import { Button } from '../../ui/button';
 import { Badge } from '../../ui/badge';
@@ -245,12 +247,7 @@ export const ArenaHub: React.FC<ArenaHubProps> = ({
     }, []);
 
     if (loading) {
-        return (
-            <div className="flex flex-col items-center justify-center min-h-[350px] space-y-3">
-                <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-                <p className="text-sm text-muted-foreground">Đang tải dữ liệu Đấu trường...</p>
-            </div>
-        );
+        return <ArenaSkeleton />;
     }
 
     if (error || !profile) {
@@ -275,6 +272,7 @@ export const ArenaHub: React.FC<ArenaHubProps> = ({
     const limitDoubleRewards = quota?.doubleRewards?.limit ?? 0;
 
     return (
+        <FadeSlideIn>
         <div className="space-y-6">
             {/* ── Bố cục 2 cột chính ── */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -321,40 +319,26 @@ export const ArenaHub: React.FC<ArenaHubProps> = ({
                                     </div>
                                 </div>
 
-                                {/* Bên phải: Hộp chỉ số Quota / Đặc quyền trong ngày */}
-                                <div className="pb-1 shrink-0 text-right">
+                                {/* Bên phải: Quota / Đặc quyền trong ngày – chỉ dòng chữ gọn */}
+                                <div className="mb-6 shrink-0 text-right">
                                     {isFree ? (
-                                        <div className="flex flex-col items-end gap-0.5">
-                                            <div
-                                                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition-colors shadow-2xs ${isFreeOutOfRank
-                                                    ? 'bg-rose-500/10 border-rose-500/30 text-rose-500'
-                                                    : 'bg-purple-500/10 border-purple-500/25 text-purple-600 dark:text-purple-400'
-                                                    }`}
-                                                title={`Gói Miễn Phí: Tối đa ${limitRankMatches} trận đấu Rank mỗi ngày`}
-                                            >
-                                                <Swords className="w-3.5 h-3.5 shrink-0" />
-                                                <span>Rank hôm nay: {remainingRankMatches}/{limitRankMatches}</span>
-                                            </div>
-                                            <span className="text-[10px] text-muted-foreground pr-1 font-medium">
-                                                {isFreeOutOfRank ? 'Đã hết lượt đấu Rank' : `Còn ${remainingRankMatches} trận đấu Rank`}
-                                            </span>
-                                        </div>
+                                        <p
+                                            className={`text-xs font-semibold ${isFreeOutOfRank ? 'text-rose-500' : 'text-purple-600 dark:text-purple-400'}`}
+                                            title={`Gói Miễn Phí: Tối đa ${limitRankMatches} trận đấu Rank mỗi ngày`}
+                                        >
+                                            {isFreeOutOfRank
+                                                ? 'Hết lượt đấu Rank hôm nay'
+                                                : `Còn ${remainingRankMatches}/${limitRankMatches} lượt Rank`}
+                                        </p>
                                     ) : (
-                                        <div className="flex flex-col items-end gap-0.5">
-                                            <div
-                                                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold shadow-2xs border ${remainingDoubleRewards === 0
-                                                    ? 'bg-muted/60 border-border/60 text-muted-foreground'
-                                                    : 'border-amber-500/40 bg-gradient-to-r from-amber-500/20 to-yellow-500/20 text-amber-600 dark:text-amber-400'
-                                                    }`}
-                                                title={`Gói ${tier}: Nhân đôi Coin & EXP cho ${limitDoubleRewards} trận mỗi ngày`}
-                                            >
-                                                <Zap className={`w-3.5 h-3.5 shrink-0 ${remainingDoubleRewards === 0 ? 'text-muted-foreground' : 'text-amber-500'}`} />
-                                                <span>x2 Thưởng: Còn {remainingDoubleRewards}/{limitDoubleRewards} trận</span>
-                                            </div>
-                                            <span className="text-[10px] text-muted-foreground pr-1 font-medium">
-                                                Đấu Rank không giới hạn
-                                            </span>
-                                        </div>
+                                        <p
+                                            className={`text-xs font-semibold ${remainingDoubleRewards === 0 ? 'text-muted-foreground' : 'text-amber-600 dark:text-amber-400'}`}
+                                            title={`Gói ${tier}: Nhân đôi Coin & EXP cho ${limitDoubleRewards} trận mỗi ngày`}
+                                        >
+                                            {remainingDoubleRewards === 0
+                                                ? 'Đã dùng hết x2 Coin và EXP hôm nay'
+                                                : `Còn ${remainingDoubleRewards}/${limitDoubleRewards} trận x2 Coin và EXP`}
+                                        </p>
                                     )}
                                 </div>
                             </div>
@@ -549,5 +533,6 @@ export const ArenaHub: React.FC<ArenaHubProps> = ({
 
             </div>
         </div>
+        </FadeSlideIn>
     );
 };

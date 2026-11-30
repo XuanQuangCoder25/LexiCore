@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
+import { motion } from "motion/react";
+import { SubscriptionSkeleton, FadeSlideIn } from "../ui/motion";
 import {
   Crown,
   Zap,
@@ -672,21 +674,19 @@ function TransactionTable({
                   <TableCell className="font-mono text-xs font-semibold text-muted-foreground">#{txn.id}</TableCell>
                   <TableCell className="text-xs text-muted-foreground whitespace-nowrap">{txn.date}</TableCell>
                   <TableCell className="text-xs font-medium">
-                    <div>{txn.description}</div>
-                    {(txn.voucherLabel || txn.isAutoRenew) && (
-                      <div className="flex flex-wrap items-center gap-1 mt-1">
-                        {txn.isAutoRenew && (
-                          <span className="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/25">
-                            Gia hạn tự động
-                          </span>
-                        )}
-                        {txn.voucherLabel && Number(txn.discountVnd || 0) > 0 && (
-                          <span className="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
-                            {txn.voucherLabel} (-{formatVND(Number(txn.discountVnd || 0))})
-                          </span>
-                        )}
-                      </div>
-                    )}
+                    <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                      <span>{txn.description}</span>
+                      {txn.isAutoRenew && (
+                        <span className="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/25 whitespace-nowrap">
+                          Gia hạn tự động
+                        </span>
+                      )}
+                      {txn.voucherLabel && Number(txn.discountVnd || 0) > 0 && (
+                        <span className="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 whitespace-nowrap">
+                          {txn.voucherLabel} (-{formatVND(Number(txn.discountVnd || 0))})
+                        </span>
+                      )}
+                    </div>
                   </TableCell>
                   <TableCell className="text-xs font-bold text-right whitespace-nowrap">
                     <div>{formatVND(txn.amountVnd)}</div>
@@ -1102,239 +1102,243 @@ export function SubscriptionView() {
     <TooltipProvider>
       <div className="space-y-8 max-w-5xl mx-auto">
         {loading && (
-          <div className="flex items-center justify-center py-20 text-sm text-muted-foreground gap-2">
-            <RefreshCw className="h-4 w-4 animate-spin" />
-            Đang tải dữ liệu...
-          </div>
+          <SubscriptionSkeleton />
         )}
-        {!loading && (<>
+        {!loading && (
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25, ease: "easeOut" }}
+            className="space-y-8"
+          ><>
 
-          {/* ===== SECTION 1: Trạng thái hội viên ===== */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
-            <MembershipCard
-              membership={membership}
-              onTopup={() => setWalletTopupOpen(true)}
-            />
-            <MembershipDetails
-              membership={membership}
-              currentPackage={currentPackage}
-              onToggleAutoRenew={handleToggleAutoRenew}
-              onToggleEmailReminder={handleToggleEmailReminder}
-            />
-          </div>
-
-          {/* ===== SECTION 2: Gói Hội viên - Căn đều 3 hoặc 4 thẻ đại diện ===== */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Crown className="h-4 w-4 text-amber-500" />
-                <h2 className="text-sm font-semibold">Gói Hội viên</h2>
-              </div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs text-muted-foreground hidden md:inline mr-1">
-                  Bấm vào thẻ để chọn hoặc lật thẻ xem quyền lợi
-                </span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-xs h-7 px-2.5 font-medium text-muted-foreground hover:text-foreground gap-1"
-                  onClick={() => {
-                    setModalPackageId(selectedSubId);
-                    setModalTab("info");
-                    setModalInfoSection("comparison");
-                    setModalOpen(true);
-                  }}
-                >
-                  <Info className="h-3.5 w-3.5" />
-                  So sánh quyền lợi
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="text-xs h-7 px-2.5 font-medium"
-                  onClick={() => {
-                    setModalPackageId(selectedSubId);
-                    setModalTab("subscription");
-                    setModalInfoSection(null);
-                    setModalOpen(true);
-                  }}
-                >
-                  Xem tất cả các gói
-                </Button>
-              </div>
-            </div>
-
-            {/* Hiển thị 3 card (căn đều 3 cột) hoặc 4 card (căn đều 4 cột) cân xứng */}
-            <div
-              className={`w-full pt-6 pb-2 ${featuredSubs.length === 3
-                ? "grid grid-cols-1 md:grid-cols-3 gap-6"
-                : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5"
-                }`}
-            >
-              {featuredSubs.map((pkg) => (
-                <SubscriptionFlipCard
-                  key={pkg.id}
-                  pkg={pkg}
-                  selected={selectedSubId === pkg.id}
-                  onSelect={() => setSelectedSubId(pkg.id)}
-                  onBuy={handleBuySub}
-                  onOpenComparison={() => {
-                    setModalPackageId(pkg.id);
-                    setModalTab("info");
-                    setModalInfoSection("comparison");
-                    setModalOpen(true);
-                  }}
-                  widthClass="w-full"
+              {/* ===== SECTION 1: Trạng thái hội viên ===== */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
+                <MembershipCard
+                  membership={membership}
+                  onTopup={() => setWalletTopupOpen(true)}
                 />
-              ))}
-            </div>
-
-            {/* CTA bar */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 bg-muted/40 rounded-xl border mt-2">
-              <div className="flex items-center gap-2 flex-wrap justify-center sm:justify-start">
-                <Wallet className="h-4 w-4 text-muted-foreground shrink-0" />
-                <span className="text-xs text-muted-foreground">
-                  Số dư Ví: <span className="font-bold text-foreground">{formatVND(membership.walletBalanceVnd)}</span>
-                </span>
-                <span className="text-xs text-muted-foreground mx-1">|</span>
-                <span className="text-xs text-muted-foreground">Thanh toán 1 lần hoặc dùng Ví LexiCore</span>
+                <MembershipDetails
+                  membership={membership}
+                  currentPackage={currentPackage}
+                  onToggleAutoRenew={handleToggleAutoRenew}
+                  onToggleEmailReminder={handleToggleEmailReminder}
+                />
               </div>
-              <div className="flex gap-2">
-                {(() => {
-                  const sub = packages.subscription.find((p) => p.id === selectedSubId);
-                  const isSubLoading = packLoading === sub?.id;
-                  if (!sub) {
-                    return (
-                      <Button size="sm" className="h-9 px-5 text-xs font-bold rounded-xl" disabled>
-                        Chọn gói
-                      </Button>
-                    );
-                  }
 
-                  const action = getSubscriptionActionInfo(membership, sub, packages.subscription);
-
-                  const btnColor = action.disabled
-                    ? "bg-muted text-muted-foreground border border-border cursor-not-allowed hover:bg-muted"
-                    : action.type === "UPGRADE"
-                      ? "bg-gradient-to-r from-amber-500 via-rose-500 to-purple-600 hover:from-amber-600 hover:via-rose-600 hover:to-purple-700 text-white shadow-amber-500/25"
-                      : sub.tier === "ELITE"
-                        ? "bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white shadow-amber-500/25"
-                        : sub.tier === "PRO"
-                          ? "bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white shadow-blue-500/25"
-                          : sub.is_trial && !sub.campaign_id
-                            ? "bg-gradient-to-r from-blue-400 to-blue-500 hover:from-blue-500 hover:to-blue-600 text-white shadow-blue-400/25"
-                            : "bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white shadow-emerald-500/25";
-
-                  return (
+              {/* ===== SECTION 2: Gói Hội viên - Căn đều 3 hoặc 4 thẻ đại diện ===== */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Crown className="h-4 w-4 text-amber-500" />
+                    <h2 className="text-sm font-semibold">Gói Hội viên</h2>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs text-muted-foreground hidden md:inline mr-1">
+                      Bấm vào thẻ để chọn hoặc lật thẻ xem quyền lợi
+                    </span>
                     <Button
+                      variant="ghost"
                       size="sm"
-                      className={`h-9 px-5 text-xs font-bold transition-all shadow-md rounded-xl border-none gap-1.5 ${btnColor}`}
-                      disabled={action.disabled || isSubLoading}
+                      className="text-xs h-7 px-2.5 font-medium text-muted-foreground hover:text-foreground gap-1"
                       onClick={() => {
-                        if (sub && !action.disabled) handleBuySub(sub);
+                        setModalPackageId(selectedSubId);
+                        setModalTab("info");
+                        setModalInfoSection("comparison");
+                        setModalOpen(true);
                       }}
                     >
-                      {isSubLoading ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : action.disabled ? (
-                        action.buttonText
-                      ) : action.type === "UPGRADE" ? (
-                        <>
-                          <CircleChevronUp className="h-4 w-4" />
-                          {action.buttonText}
-                        </>
-                      ) : sub.campaign_id ? (
-                        <>
-                          <Gift className="h-4 w-4" />
-                          {action.buttonText}
-                        </>
-                      ) : sub.is_trial ? (
-                        <>
-                          <Gift className="h-4 w-4" />
-                          {action.buttonText}
-                        </>
-                      ) : (
-                        <>
-                          {sub.tier === "ELITE" && <Crown className="h-4 w-4" />}
-                          {sub.tier === "PRO" && <Zap className="h-4 w-4" />}
-                          {sub.tier === "STARTER" && <Star className="h-4 w-4" />}
-                          {action.buttonText}
-                        </>
-                      )}
+                      <Info className="h-3.5 w-3.5" />
+                      So sánh quyền lợi
                     </Button>
-                  );
-                })()}
-              </div>
-            </div>
-          </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="text-xs h-7 px-2.5 font-medium"
+                      onClick={() => {
+                        setModalPackageId(selectedSubId);
+                        setModalTab("subscription");
+                        setModalInfoSection(null);
+                        setModalOpen(true);
+                      }}
+                    >
+                      Xem tất cả các gói
+                    </Button>
+                  </div>
+                </div>
 
-          {/* ===== SECTION 3: Nạp Coin ===== */}
-          {packages.coin_packs.length > 0 && (
-            <div id="topup-section" className="space-y-3">
-              <div className="flex items-center gap-2">
-                <CircleDollarSign className="h-4 w-4 text-emerald-600" />
-                <h2 className="text-sm font-semibold">Nạp Coin</h2>
-              </div>
-              <div className="flex flex-wrap gap-3 pt-4 pb-1">
-                {packages.coin_packs.map((pkg) => (
-                  <TopupCard
-                    key={pkg.id}
-                    pkg={pkg}
-                    icon={CircleDollarSign}
-                    colorClass="text-emerald-600"
-                    unit="Coin"
-                    onBuy={handleBuyPack}
-                    loading={packLoading}
-                    selected={activeTopupId === pkg.id}
-                    onSelect={() => setActiveTopupId(pkg.id)}
-                    onMouseEnter={() => {
-                      if (activeTopupId && activeTopupId !== pkg.id) {
-                        setActiveTopupId(null);
+                {/* Hiển thị 3 card (căn đều 3 cột) hoặc 4 card (căn đều 4 cột) cân xứng */}
+                <div
+                  className={`w-full pt-6 pb-2 ${featuredSubs.length === 3
+                    ? "grid grid-cols-1 md:grid-cols-3 gap-6"
+                    : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5"
+                    }`}
+                >
+                  {featuredSubs.map((pkg, idx) => (
+                    <FadeSlideIn key={pkg.id} delay={Math.min(idx * 0.05, 0.25)} className="h-full">
+                      <SubscriptionFlipCard
+                        pkg={pkg}
+                        selected={selectedSubId === pkg.id}
+                        onSelect={() => setSelectedSubId(pkg.id)}
+                        onBuy={handleBuySub}
+                        onOpenComparison={() => {
+                          setModalPackageId(pkg.id);
+                          setModalTab("info");
+                          setModalInfoSection("comparison");
+                          setModalOpen(true);
+                        }}
+                        widthClass="w-full"
+                      />
+                    </FadeSlideIn>
+                  ))}
+                </div>
+
+                {/* CTA bar */}
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 bg-muted/40 rounded-xl border mt-2">
+                  <div className="flex items-center gap-2 flex-wrap justify-center sm:justify-start">
+                    <Wallet className="h-4 w-4 text-muted-foreground shrink-0" />
+                    <span className="text-xs text-muted-foreground">
+                      Số dư Ví: <span className="font-bold text-foreground">{formatVND(membership.walletBalanceVnd)}</span>
+                    </span>
+                    <span className="text-xs text-muted-foreground mx-1">|</span>
+                    <span className="text-xs text-muted-foreground">Thanh toán 1 lần hoặc dùng Ví LexiCore</span>
+                  </div>
+                  <div className="flex gap-2">
+                    {(() => {
+                      const sub = packages.subscription.find((p) => p.id === selectedSubId);
+                      const isSubLoading = packLoading === sub?.id;
+                      if (!sub) {
+                        return (
+                          <Button size="sm" className="h-9 px-5 text-xs font-bold rounded-xl" disabled>
+                            Chọn gói
+                          </Button>
+                        );
                       }
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
-          )}
 
-          {/* ===== SECTION 4: Nạp Diamond ===== */}
-          {packages.diamond_packs.length > 0 && (
-            <div className="space-y-3">
-              <div className="flex items-center gap-2">
-                <Gem className="h-4 w-4 text-fuchsia-500" />
-                <h2 className="text-sm font-semibold">Nạp Diamond</h2>
-              </div>
-              <div className="flex flex-wrap gap-3 pt-4 pb-1">
-                {packages.diamond_packs.map((pkg) => (
-                  <TopupCard
-                    key={pkg.id}
-                    pkg={pkg}
-                    icon={Gem}
-                    colorClass="text-fuchsia-500"
-                    unit="Diamond"
-                    onBuy={handleBuyPack}
-                    loading={packLoading}
-                    selected={activeTopupId === pkg.id}
-                    onSelect={() => setActiveTopupId(pkg.id)}
-                    onMouseEnter={() => {
-                      if (activeTopupId && activeTopupId !== pkg.id) {
-                        setActiveTopupId(null);
-                      }
-                    }}
-                  />
-                ))}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Coin & Diamond được cộng ngay vào ví sau khi thanh toán thành công.
-              </p>
-            </div>
-          )}
+                      const action = getSubscriptionActionInfo(membership, sub, packages.subscription);
 
-          {/* ===== SECTION 5: Lịch sử giao dịch ===== */}
-          <TransactionTable transactions={transactions} customerInfo={customerInfo} onCancel={handleCancelOrder} />
+                      const btnColor = action.disabled
+                        ? "bg-muted text-muted-foreground border border-border cursor-not-allowed hover:bg-muted"
+                        : action.type === "UPGRADE"
+                          ? "bg-gradient-to-r from-amber-500 via-rose-500 to-purple-600 hover:from-amber-600 hover:via-rose-600 hover:to-purple-700 text-white shadow-amber-500/25"
+                          : sub.tier === "ELITE"
+                            ? "bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white shadow-amber-500/25"
+                            : sub.tier === "PRO"
+                              ? "bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white shadow-blue-500/25"
+                              : sub.is_trial && !sub.campaign_id
+                                ? "bg-gradient-to-r from-blue-400 to-blue-500 hover:from-blue-500 hover:to-blue-600 text-white shadow-blue-400/25"
+                                : "bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white shadow-emerald-500/25";
 
-        </>)}
+                      return (
+                        <Button
+                          size="sm"
+                          className={`h-9 px-5 text-xs font-bold transition-all shadow-md rounded-xl border-none gap-1.5 ${btnColor}`}
+                          disabled={action.disabled || isSubLoading}
+                          onClick={() => {
+                            if (sub && !action.disabled) handleBuySub(sub);
+                          }}
+                        >
+                          {isSubLoading ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : action.disabled ? (
+                            action.buttonText
+                          ) : action.type === "UPGRADE" ? (
+                            <>
+                              <CircleChevronUp className="h-4 w-4" />
+                              {action.buttonText}
+                            </>
+                          ) : sub.campaign_id ? (
+                            <>
+                              <Gift className="h-4 w-4" />
+                              {action.buttonText}
+                            </>
+                          ) : sub.is_trial ? (
+                            <>
+                              <Gift className="h-4 w-4" />
+                              {action.buttonText}
+                            </>
+                          ) : (
+                            <>
+                              {sub.tier === "ELITE" && <Crown className="h-4 w-4" />}
+                              {sub.tier === "PRO" && <Zap className="h-4 w-4" />}
+                              {sub.tier === "STARTER" && <Star className="h-4 w-4" />}
+                              {action.buttonText}
+                            </>
+                          )}
+                        </Button>
+                      );
+                    })()}
+                  </div>
+                </div>
+              </div>
+
+              {/* ===== SECTION 3: Nạp Coin ===== */}
+              {packages.coin_packs.length > 0 && (
+                <div id="topup-section" className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <CircleDollarSign className="h-4 w-4 text-emerald-600" />
+                    <h2 className="text-sm font-semibold">Nạp Coin</h2>
+                  </div>
+                  <div className="flex flex-wrap gap-3 pt-4 pb-1">
+                    {packages.coin_packs.map((pkg) => (
+                      <TopupCard
+                        key={pkg.id}
+                        pkg={pkg}
+                        icon={CircleDollarSign}
+                        colorClass="text-emerald-600"
+                        unit="Coin"
+                        onBuy={handleBuyPack}
+                        loading={packLoading}
+                        selected={activeTopupId === pkg.id}
+                        onSelect={() => setActiveTopupId(pkg.id)}
+                        onMouseEnter={() => {
+                          if (activeTopupId && activeTopupId !== pkg.id) {
+                            setActiveTopupId(null);
+                          }
+                        }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* ===== SECTION 4: Nạp Diamond ===== */}
+              {packages.diamond_packs.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Gem className="h-4 w-4 text-fuchsia-500" />
+                    <h2 className="text-sm font-semibold">Nạp Diamond</h2>
+                  </div>
+                  <div className="flex flex-wrap gap-3 pt-4 pb-1">
+                    {packages.diamond_packs.map((pkg) => (
+                      <TopupCard
+                        key={pkg.id}
+                        pkg={pkg}
+                        icon={Gem}
+                        colorClass="text-fuchsia-500"
+                        unit="Diamond"
+                        onBuy={handleBuyPack}
+                        loading={packLoading}
+                        selected={activeTopupId === pkg.id}
+                        onSelect={() => setActiveTopupId(pkg.id)}
+                        onMouseEnter={() => {
+                          if (activeTopupId && activeTopupId !== pkg.id) {
+                            setActiveTopupId(null);
+                          }
+                        }}
+                      />
+                    ))}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Coin & Diamond được cộng ngay vào ví sau khi thanh toán thành công.
+                  </p>
+                </div>
+              )}
+
+              {/* ===== SECTION 5: Lịch sử giao dịch ===== */}
+              <TransactionTable transactions={transactions} customerInfo={customerInfo} onCancel={handleCancelOrder} />
+
+            </></motion.div>)}
       </div>
 
       {/* Modal xem tất cả gói & bảng giá */}
