@@ -7,12 +7,14 @@ export function Header() {
       <div className="container mx-auto px-4 lg:px-6">
         <div className="flex h-16 items-center justify-between">
           {/* Logo */}
-          <div className="flex items-center space-x-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#151515] text-white">
-              <span className="font-bold text-xs tracking-wider">LC</span>
-            </div>
-            <span className="text-xl font-bold text-gray-900 tracking-tight">LexiCore</span>
-          </div>
+          <a href="/" className="flex items-center space-x-2.5" title="Về trang chủ" aria-label="Về trang chủ LexiCore">
+            <img
+              src="/assets/logo_whale.png"
+              alt="LexiCore"
+              className="h-9 w-9 object-contain flex-shrink-0"
+            />
+            <span className="text-xl font-bold text-gray-900 tracking-tight">LEXICORE</span>
+          </a>
 
           {/* Desktop Navigation */}
           <nav className="hidden md:flex items-center space-x-8">

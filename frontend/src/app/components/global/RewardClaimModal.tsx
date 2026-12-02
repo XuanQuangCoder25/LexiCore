@@ -132,27 +132,27 @@ export function RewardClaimModal({
     <Dialog open={open} onOpenChange={onClose}>
       <DialogContent className="max-w-sm sm:max-w-md w-[92vw] p-6 rounded-3xl bg-background border shadow-2xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-xl font-black">
-            <Gift className="h-6 w-6 text-emerald-500" />
+          <DialogTitle className="inline-flex items-center gap-2 text-xl font-black">
+            <Gift className="w-5 h-5 shrink-0 text-zinc-900 dark:text-zinc-100" strokeWidth={1.75} />
             <span>Quà tặng sự kiện LexiCore</span>
           </DialogTitle>
         </DialogHeader>
 
         {loading ? (
           <div className="py-12 flex flex-col items-center justify-center gap-2 text-muted-foreground">
-            <Loader2 className="h-6 w-6 animate-spin text-primary" />
+            <Loader2 className="w-6 h-6 shrink-0 animate-spin text-zinc-900 dark:text-zinc-100" strokeWidth={1.75} />
             <p className="text-xs">Đang kiểm tra phần quà...</p>
           </div>
         ) : !reward && !claimedResult ? (
           <div className="py-8 text-center text-muted-foreground space-y-2">
-            <AlertCircle className="h-10 w-10 text-muted-foreground mx-auto opacity-40" />
+            <AlertCircle className="w-10 h-10 text-zinc-400 mx-auto" strokeWidth={1.5} />
             <p className="text-sm font-semibold">Sự kiện quà tặng không khả dụng hoặc đã kết thúc</p>
             <p className="text-xs">Vui lòng đón chờ các sự kiện tiếp theo từ LexiCore nhé!</p>
           </div>
         ) : claimedResult ? (
           <div className="py-6 flex flex-col items-center text-center space-y-4">
-            <div className="h-16 w-16 rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-600">
-              <CheckCircle2 className="h-10 w-10" />
+            <div className="h-16 w-16 rounded-full bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-zinc-900 dark:text-zinc-100">
+              <CheckCircle2 className="w-10 h-10 shrink-0" strokeWidth={1.5} />
             </div>
 
             <div>
@@ -165,8 +165,9 @@ export function RewardClaimModal({
             <div className="w-full bg-muted/40 rounded-2xl p-4 space-y-2 text-xs">
               {claimedResult.coinEarned > 0 && (
                 <div className="flex justify-between items-center font-medium">
-                  <span className="flex items-center gap-1.5 text-emerald-600">
-                    <Coins className="h-4 w-4" /> Số Coin nhận được
+                  <span className="inline-flex items-center gap-1.5 text-zinc-900 dark:text-zinc-100">
+                    <Coins className="w-4 h-4 shrink-0 text-zinc-700 dark:text-zinc-300" strokeWidth={1.75} />
+                    <span>Số Coin nhận được</span>
                   </span>
                   <span className="font-bold">+{claimedResult.coinEarned.toLocaleString("vi-VN")}</span>
                 </div>
@@ -174,8 +175,9 @@ export function RewardClaimModal({
 
               {claimedResult.diamondEarned > 0 && (
                 <div className="flex justify-between items-center font-medium">
-                  <span className="flex items-center gap-1.5 text-fuchsia-600">
-                    <Gem className="h-4 w-4" /> Số Diamond nhận được
+                  <span className="inline-flex items-center gap-1.5 text-zinc-900 dark:text-zinc-100">
+                    <Gem className="w-4 h-4 shrink-0 text-zinc-700 dark:text-zinc-300" strokeWidth={1.75} />
+                    <span>Số Diamond nhận được</span>
                   </span>
                   <span className="font-bold">+{claimedResult.diamondEarned.toLocaleString("vi-VN")}</span>
                 </div>
@@ -183,8 +185,9 @@ export function RewardClaimModal({
 
               {claimedResult.itemName && (
                 <div className="flex justify-between items-center font-medium">
-                  <span className="flex items-center gap-1.5 text-sky-600">
-                    <Sparkles className="h-4 w-4" /> Vật phẩm
+                  <span className="inline-flex items-center gap-1.5 text-zinc-900 dark:text-zinc-100">
+                    <Sparkles className="w-4 h-4 shrink-0 text-zinc-700 dark:text-zinc-300" strokeWidth={1.75} />
+                    <span>Vật phẩm</span>
                   </span>
                   <span className="font-bold text-right">
                     {claimedResult.itemName}
@@ -198,13 +201,13 @@ export function RewardClaimModal({
               )}
 
               {claimedResult.usedFallback && (
-                <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-[11px] text-left">
+                <div className="p-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 text-[11px] text-left">
                   Lưu ý: Do bạn đã sở hữu vật phẩm này trong kho, hệ thống đã tự động quy đổi thành +{claimedResult.fallbackCoin} Coin vào ví!
                 </div>
               )}
             </div>
 
-            <Button onClick={onClose} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground">
+            <Button onClick={onClose} className="w-full bg-zinc-900 hover:bg-zinc-800 text-white">
               Tiếp tục học tập
             </Button>
           </div>
@@ -227,20 +230,23 @@ export function RewardClaimModal({
 
               <div className="flex flex-wrap gap-2">
                 {reward.coin_amount > 0 && (
-                  <Badge variant="outline" className="px-3 py-1.5 text-xs font-bold gap-1.5 bg-emerald-500/10 border-emerald-500/30 text-emerald-600">
-                    <Coins className="h-4 w-4" /> +{reward.coin_amount.toLocaleString("vi-VN")} Coin
+                  <Badge variant="outline" className="px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 bg-zinc-100 dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100">
+                    <Coins className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                    <span>+{reward.coin_amount.toLocaleString("vi-VN")} Coin</span>
                   </Badge>
                 )}
 
                 {reward.diamond_amount > 0 && (
-                  <Badge variant="outline" className="px-3 py-1.5 text-xs font-bold gap-1.5 bg-fuchsia-500/10 border-fuchsia-500/30 text-fuchsia-600">
-                    <Gem className="h-4 w-4" /> +{reward.diamond_amount.toLocaleString("vi-VN")} Diamond
+                  <Badge variant="outline" className="px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 bg-zinc-100 dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100">
+                    <Gem className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                    <span>+{reward.diamond_amount.toLocaleString("vi-VN")} Diamond</span>
                   </Badge>
                 )}
 
                 {reward.item_name && (
-                  <Badge variant="outline" className="px-3 py-1.5 text-xs font-bold gap-1.5 bg-sky-500/10 border-sky-500/30 text-sky-600">
-                    <Sparkles className="h-4 w-4" /> {reward.item_name}
+                  <Badge variant="outline" className="px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 bg-zinc-100 dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100">
+                    <Sparkles className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                    <span>{reward.item_name}</span>
                   </Badge>
                 )}
               </div>
@@ -260,15 +266,17 @@ export function RewardClaimModal({
                 <Button
                   onClick={handleClaim}
                   disabled={claiming}
-                  className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white"
+                  className="inline-flex items-center gap-2 bg-zinc-900 hover:bg-zinc-800 text-white"
                 >
                   {claiming ? (
                     <>
-                      <Loader2 className="h-4 w-4 animate-spin" /> Đang nhận...
+                      <Loader2 className="w-4 h-4 shrink-0 animate-spin" strokeWidth={1.75} />
+                      <span>Đang nhận...</span>
                     </>
                   ) : (
                     <>
-                      <Gift className="h-4 w-4" /> Nhận quà ngay
+                      <Gift className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                      <span>Nhận quà ngay</span>
                     </>
                   )}
                 </Button>

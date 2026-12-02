@@ -123,10 +123,11 @@ export const Portal: React.FC<PortalProps> = ({ photoUrl, stateRef }) => {
       cardLightRef.current.style.transform = matrix;
       portalPlaneRef.current.style.transform = matrix;
 
-      // 7. Opacities
+      // 7. Opacities & Layering (keep rim glow behind HeroCopy text at rest so headline is razor-sharp)
       cardLight.style.opacity = String(s.face * (1 - segment(p, 0.15, 0.4)));
       rim.style.opacity = String(Math.max(s.flash, segment(p, 0.1, 0.4)));
       fill.style.opacity = String(segment(p, 0.35, 0.62));
+      over.style.zIndex = p >= 0.32 ? "3" : "1";
 
       animId = requestAnimationFrame(render);
     };
@@ -156,14 +157,18 @@ export const Portal: React.FC<PortalProps> = ({ photoUrl, stateRef }) => {
           ref={cardLightRef}
         >
           <div className={styles.cardLandscapeFace}>
-            <img
-              src="/card-logo.svg"
-              alt="LexiCore"
-              className={styles.cardLogo}
-            />
+            <div className={styles.cardLogo}>
+              <img
+                src="/assets/logo_whale.png"
+                alt="LexiCore"
+                className={styles.cardLogoWhale}
+              />
+              <span className={styles.cardLogoWord}>LEXICORE</span>
+              <span className={styles.cardLogoBadge}>SRS</span>
+            </div>
             <img
               src="/card-chip.svg"
-              alt="AI Neural Chip"
+              alt="Smart Card Chip"
               className={styles.cardChip}
             />
             <span className={styles.cardTextLeft}>SERENDIPITY · C2</span>

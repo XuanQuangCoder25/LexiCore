@@ -69,8 +69,8 @@ export const ShareDeckModal: React.FC<ShareDeckModalProps> = ({
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-lg">
-            <Share2 className="w-5 h-5 text-pink-500" />
+          <DialogTitle className="inline-flex items-center gap-2 text-lg">
+            <Share2 className="w-5 h-5 shrink-0 text-zinc-900 dark:text-zinc-100" strokeWidth={1.75} />
             <span>Chia sẻ bộ thẻ lên Cộng đồng</span>
           </DialogTitle>
           <DialogDescription className="text-xs">
@@ -81,18 +81,19 @@ export const ShareDeckModal: React.FC<ShareDeckModalProps> = ({
         <div className="space-y-4 py-2">
           {/* Tóm tắt bộ thẻ */}
           <div className="flex items-center gap-3 p-3 rounded-lg border bg-muted/40">
-            <div className="w-12 h-12 rounded-lg bg-pink-500/10 text-pink-500 flex items-center justify-center shrink-0">
-              <Brain className="w-6 h-6" />
+            <div className="w-12 h-12 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center shrink-0">
+              <Brain className="w-6 h-6 shrink-0" strokeWidth={1.75} />
             </div>
             <div className="min-w-0 flex-1">
               <h4 className="font-semibold text-sm truncate">{deck.title}</h4>
               <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
-                <span className="flex items-center gap-1">
-                  <Layers className="w-3.5 h-3.5 text-pink-500" /> {deck.cardCount} thẻ từ
+                <span className="inline-flex items-center gap-1">
+                  <Layers className="w-3.5 h-3.5 shrink-0 text-zinc-700 dark:text-zinc-300" strokeWidth={2} />
+                  <span>{deck.cardCount} thẻ từ</span>
                 </span>
                 {deck.level && (
                   <>
-                    <span>·</span>
+                    <span>/</span>
                     <Badge variant="outline" className="text-[10px] px-1 py-0 h-4">
                       {deck.level}
                     </Badge>
@@ -140,16 +141,16 @@ export const ShareDeckModal: React.FC<ShareDeckModalProps> = ({
             size="sm"
             onClick={handleShare}
             disabled={loading}
-            className="bg-pink-600 hover:bg-pink-700 text-white gap-1.5"
+            className="bg-zinc-900 hover:bg-zinc-800 text-white inline-flex items-center gap-1.5"
           >
             {loading ? (
               <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" strokeWidth={2} />
                 <span>Đang đăng...</span>
               </>
             ) : (
               <>
-                <Sparkles className="w-3.5 h-3.5" />
+                <Sparkles className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
                 <span>Chia sẻ ngay</span>
               </>
             )}

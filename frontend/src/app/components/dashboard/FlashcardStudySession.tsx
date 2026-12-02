@@ -8,6 +8,7 @@ import { creatorService } from "../../services/creator-service";
 import { emitStreakUpdate } from "../../utils/streakHelper";
 import { 
   ArrowLeft, 
+  ArrowRight,
   RotateCcw, 
   Volume2, 
   Eye, 
@@ -198,16 +199,16 @@ export function FlashcardStudySession({ deckId, deckTitle, onBack }: FlashcardSt
     // Hiển thị SM-2+ Delta Toast chuẩn Monochrome
     if (quality < 2) {
       toast(
-        `Reset: Interval ${prevInterval}d → ${newInterval}d · EF ${prevEf.toFixed(2)} → ${newEf.toFixed(2)} · Status: ${newStatus}`,
+        `Reset: Interval ${prevInterval}d - ${newInterval}d | EF ${prevEf.toFixed(2)} - ${newEf.toFixed(2)} | Status: ${newStatus}`,
         {
           description: "Thẻ được đưa về cuối hàng đợi để ôn lại ngay trong phiên hiện tại.",
         }
       );
     } else {
       toast(
-        `SM-2+ Updated: Interval ${prevInterval}d → ${newInterval}d · EF ${prevEf.toFixed(2)} → ${newEf.toFixed(2)} · Status: ${newStatus}`,
+        `SM-2+ Updated: Interval ${prevInterval}d - ${newInterval}d | EF ${prevEf.toFixed(2)} - ${newEf.toFixed(2)} | Status: ${newStatus}`,
         {
-          description: `Lần lặp liên tiếp (Rep): ${newRep} · Hẹn ôn lại sau ${newInterval} ngày.`,
+          description: `Lần lặp liên tiếp (Rep): ${newRep} | Hẹn ôn lại sau ${newInterval} ngày.`,
         }
       );
     }
@@ -497,7 +498,10 @@ export function FlashcardStudySession({ deckId, deckTitle, onBack }: FlashcardSt
                       <p className="italic text-zinc-900 font-medium">"{activeCard.example}"</p>
                     )}
                     {activeCard?.exampleMeaning && (
-                      <p className="text-zinc-500 text-xs">→ {activeCard.exampleMeaning}</p>
+                      <p className="text-zinc-500 text-xs inline-flex items-center gap-1.5">
+                        <ArrowRight className="w-3.5 h-3.5 shrink-0 text-zinc-400" strokeWidth={2} />
+                        <span>{activeCard.exampleMeaning}</span>
+                      </p>
                     )}
                   </div>
                 )}
@@ -608,13 +612,14 @@ export function FlashcardStudySession({ deckId, deckTitle, onBack }: FlashcardSt
           size="sm"
           onClick={handlePrevCard}
           disabled={currentCardIndex === 0}
-          className="gap-1.5 bg-white text-zinc-700 border border-zinc-200 hover:bg-zinc-50 hover:border-zinc-300 active:scale-[0.98] transition-all duration-150 rounded-xl text-xs font-medium h-9"
+          className="inline-flex items-center gap-1.5 bg-white text-zinc-700 border border-zinc-200 hover:bg-zinc-50 hover:border-zinc-300 active:scale-[0.98] transition-all duration-150 rounded-xl text-xs font-medium h-9"
         >
-          <ChevronLeft className="w-4 h-4" /> Thẻ trước (←)
+          <ChevronLeft className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+          <span>Thẻ trước</span>
         </Button>
 
         <span className="text-xs text-zinc-400 font-medium hidden sm:inline">
-          Dùng phím ← / → để chuyển thẻ, Space để lật thẻ, 1-4 để chấm điểm
+          Dùng phím mũi tên Trái / Phải để chuyển thẻ, Space để lật thẻ, 1-4 để chấm điểm
         </span>
 
         <Button
@@ -622,9 +627,10 @@ export function FlashcardStudySession({ deckId, deckTitle, onBack }: FlashcardSt
           size="sm"
           onClick={handleNextCard}
           disabled={currentCardIndex + 1 >= dueCards.length}
-          className="gap-1.5 bg-white text-zinc-700 border border-zinc-200 hover:bg-zinc-50 hover:border-zinc-300 active:scale-[0.98] transition-all duration-150 rounded-xl text-xs font-medium h-9"
+          className="inline-flex items-center gap-1.5 bg-white text-zinc-700 border border-zinc-200 hover:bg-zinc-50 hover:border-zinc-300 active:scale-[0.98] transition-all duration-150 rounded-xl text-xs font-medium h-9"
         >
-          Thẻ tiếp theo (→) <ChevronRight className="w-4 h-4" />
+          <span>Thẻ tiếp theo</span>
+          <ChevronRight className="w-4 h-4 shrink-0" strokeWidth={1.75} />
         </Button>
       </div>
     </div>

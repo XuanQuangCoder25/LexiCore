@@ -17,7 +17,7 @@ export function HeroSection() {
               </h1>
               <p className="text-lg text-gray-600 max-w-xl">
                 Interactive lessons, real-time progress tracking, and a supportive community. 
-                Master English with our AI-powered platform trusted by millions of learners worldwide.
+                Master English with our intelligent SRS platform trusted by millions of learners worldwide.
               </p>
             </div>
 

@@ -617,7 +617,7 @@ export const communityService = {
     notifyCommunityUser(
       comment.authorId,
       'community_best_answer',
-      '🎉 Lời giải hay nhất!',
+      'Lời giải hay nhất!',
       `${currentUserAuthor?.full_name || 'Học viên'} đã chọn lời giải của bạn là Câu trả lời hay nhất! Bạn nhận được +10 Xu và +20 Exp thưởng.`
     ).catch(() => {});
 
@@ -657,7 +657,7 @@ export const communityService = {
       ? (rawTopic as CommunityTopic)
       : 'vocabulary';
 
-    const title = `🃏 Chia sẻ bộ Flashcard: ${deck.title}`;
+    const title = `Chia sẻ bộ Flashcard: ${deck.title}`;
     const content =
       caption?.trim() ||
       `Mình vừa chia sẻ bộ thẻ "${deck.title}" gồm ${cardCount} thẻ từ vựng với cấp độ ${
@@ -803,10 +803,10 @@ export const communityService = {
       throw new AppError('Khóa học không tồn tại.', 404);
     }
 
-    const title = `🎓 Vinh danh hoàn thành khóa học: ${course.title}!`;
+    const title = `Vinh danh hoàn thành khóa học: ${course.title}!`;
     const content =
       caption?.trim() ||
-      `🎉 Mình vừa hoàn thành 100% khóa học "${course.title}". Quá trình học tập và làm bài tập thật sự đem lại nhiều giá trị! Chúc các bạn trong cộng đồng LexiCore cũng sớm chinh phục mục tiêu của mình nhé! 🔥`;
+      `Mình vừa hoàn thành 100% khóa học "${course.title}". Quá trình học tập và làm bài tập thật sự đem lại nhiều giá trị! Chúc các bạn trong cộng đồng LexiCore cũng sớm chinh phục mục tiêu của mình nhé!`;
 
     const post = await communityRepository.createPost({
       authorId: userId,

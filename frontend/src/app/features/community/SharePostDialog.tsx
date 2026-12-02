@@ -16,11 +16,9 @@ import {
   Check,
   Copy,
   Search,
-  MessageSquare,
   Users,
   Loader2,
-  Sparkles,
-  ExternalLink,
+  Hash,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { socialService, FriendItem } from '../../services/social-service';
@@ -118,8 +116,8 @@ export const SharePostDialog: React.FC<SharePostDialogProps> = ({ open, onClose,
         {/* Header */}
         <div className="p-5 pb-3 border-b border-border/60 bg-muted/20">
           <DialogHeader>
-            <DialogTitle className="text-base font-semibold flex items-center gap-2 text-foreground">
-              <Share2 className="w-4 h-4 text-primary" />
+            <DialogTitle className="text-base font-semibold inline-flex items-center gap-2 text-foreground">
+              <Share2 className="w-4 h-4 shrink-0 text-zinc-900 dark:text-zinc-100" strokeWidth={1.75} />
               <span>Chia sẻ bài viết</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground mt-1">
@@ -140,13 +138,18 @@ export const SharePostDialog: React.FC<SharePostDialogProps> = ({ open, onClose,
                 {post.author.full_name}
               </span>
               {topicInfo && (
-                <Badge variant="outline" className="text-[9px] px-1 py-0 h-3.5 font-normal ml-auto">
-                  #{topicInfo.label}
+                <Badge variant="outline" className="text-[9px] px-1 py-0 h-3.5 font-normal ml-auto inline-flex items-center gap-0.5">
+                  <Hash className="w-2.5 h-2.5 shrink-0" strokeWidth={2} />
+                  <span>{topicInfo.label}</span>
                 </Badge>
               )}
             </div>
-            <p className="text-xs font-semibold text-foreground line-clamp-1">{post.title}</p>
-            <p className="text-[11px] text-muted-foreground line-clamp-1">{post.content}</p>
+            <p className="text-xs font-semibold text-foreground line-clamp-1">
+              {post.title.replace(/[\p{Extended_Pictographic}\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, '').trim()}
+            </p>
+            <p className="text-[11px] text-muted-foreground line-clamp-1">
+              {post.content.replace(/[\p{Extended_Pictographic}\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, '').trim()}
+            </p>
           </div>
         </div>
 
@@ -154,7 +157,7 @@ export const SharePostDialog: React.FC<SharePostDialogProps> = ({ open, onClose,
         <div className="p-5 space-y-3.5">
           {/* Ô tìm kiếm bạn bè */}
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 shrink-0 text-muted-foreground" strokeWidth={2} />
             <Input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -167,12 +170,12 @@ export const SharePostDialog: React.FC<SharePostDialogProps> = ({ open, onClose,
           <div className="space-y-1 max-h-60 overflow-y-auto pr-1">
             {loading ? (
               <div className="py-8 flex flex-col items-center justify-center gap-2 text-muted-foreground">
-                <Loader2 className="w-5 h-5 animate-spin text-primary" />
+                <Loader2 className="w-5 h-5 shrink-0 animate-spin text-zinc-900 dark:text-zinc-100" strokeWidth={1.75} />
                 <span className="text-xs">Đang tải danh sách bạn bè...</span>
               </div>
             ) : friends.length === 0 ? (
               <div className="py-8 text-center text-muted-foreground space-y-2">
-                <Users className="w-8 h-8 mx-auto text-muted-foreground/40" />
+                <Users className="w-8 h-8 mx-auto text-muted-foreground/40" strokeWidth={1.5} />
                 <p className="text-xs">Bạn chưa có bạn bè nào để chia sẻ.</p>
                 <p className="text-[11px] text-muted-foreground/80">
                   Hãy kết nối bạn bè tại mục Bạn bè để cùng thảo luận học tập!
@@ -212,9 +215,9 @@ export const SharePostDialog: React.FC<SharePostDialogProps> = ({ open, onClose,
                         </p>
                         <p className="text-[10px] text-muted-foreground">
                           {isOnline ? (
-                            <span className="text-emerald-500">Đang trực tuyến</span>
+                            <span className="text-zinc-700 dark:text-zinc-300 font-medium">Đang trực tuyến</span>
                           ) : (
-                            `Lv.${friend.level} · Streak ${friend.current_streak}d`
+                            `Lv.${friend.level} | Streak ${friend.current_streak}d`
                           )}
                         </p>
                       </div>
@@ -224,23 +227,23 @@ export const SharePostDialog: React.FC<SharePostDialogProps> = ({ open, onClose,
                       size="sm"
                       variant={isSent ? 'outline' : 'default'}
                       disabled={isSent || isSending}
-                      className={`h-7 px-3 text-xs gap-1 transition-all ${
+                      className={`h-7 px-3 text-xs inline-flex items-center gap-1 transition-all ${
                         isSent
-                          ? 'border-emerald-500 text-emerald-600 bg-emerald-500/10 hover:bg-emerald-500/10'
+                          ? 'border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 bg-zinc-100 dark:bg-zinc-800'
                           : ''
                       }`}
                       onClick={() => handleSendToFriend(friend)}
                     >
                       {isSending ? (
-                        <Loader2 className="w-3 h-3 animate-spin" />
+                        <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" strokeWidth={2} />
                       ) : isSent ? (
                         <>
-                          <Check className="w-3 h-3 text-emerald-600" />
+                          <Check className="w-3.5 h-3.5 shrink-0 text-zinc-900 dark:text-zinc-100" strokeWidth={2} />
                           <span>Đã gửi</span>
                         </>
                       ) : (
                         <>
-                          <Send className="w-3 h-3" />
+                          <Send className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
                           <span>Gửi</span>
                         </>
                       )}
@@ -257,10 +260,14 @@ export const SharePostDialog: React.FC<SharePostDialogProps> = ({ open, onClose,
           <Button
             variant="outline"
             size="sm"
-            className="text-xs gap-1.5 h-8 text-muted-foreground hover:text-foreground"
+            className="text-xs inline-flex items-center gap-1.5 h-8 text-muted-foreground hover:text-foreground"
             onClick={handleCopyLink}
           >
-            {isCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+            {isCopied ? (
+              <Check className="w-3.5 h-3.5 shrink-0 text-zinc-900 dark:text-zinc-100" strokeWidth={2} />
+            ) : (
+              <Copy className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+            )}
             <span>{isCopied ? 'Đã sao chép liên kết!' : 'Sao chép liên kết'}</span>
           </Button>
 

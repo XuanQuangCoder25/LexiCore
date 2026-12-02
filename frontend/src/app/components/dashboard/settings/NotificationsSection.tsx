@@ -22,7 +22,6 @@ import {
   FileCheck2,
   Volume2,
   Save,
-  CheckCircle2,
   RefreshCw,
   Sparkles,
 } from "lucide-react";
@@ -100,8 +99,8 @@ export function NotificationsSection({ settings, updateSetting }: NotificationsS
         <CardHeader>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-amber-500/10 text-amber-500">
-                <Clock className="w-5 h-5" />
+              <div className="p-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100">
+                <Clock className="w-5 h-5 shrink-0" strokeWidth={1.75} />
               </div>
               <div>
                 <div className="flex items-center gap-2">
@@ -117,7 +116,7 @@ export function NotificationsSection({ settings, updateSetting }: NotificationsS
             </div>
 
             {isLoading && (
-              <RefreshCw className="w-4 h-4 text-muted-foreground animate-spin self-end sm:self-auto" />
+              <RefreshCw className="w-4 h-4 shrink-0 text-muted-foreground animate-spin self-end sm:self-auto" strokeWidth={1.75} />
             )}
           </div>
         </CardHeader>
@@ -127,11 +126,11 @@ export function NotificationsSection({ settings, updateSetting }: NotificationsS
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Kênh In-App */}
             <div className={`p-4 rounded-xl border-2 transition-all flex items-start justify-between gap-3 ${
-              dbSettings.enable_in_app_reminder ? "border-primary/40 bg-primary/5" : "border-border bg-card"
+              dbSettings.enable_in_app_reminder ? "border-zinc-900/40 bg-zinc-100/60 dark:border-zinc-100/40 dark:bg-zinc-800/40" : "border-border bg-card"
             }`}>
               <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <Bell className="w-4 h-4 text-primary" />
+                <div className="inline-flex items-center gap-2">
+                  <Bell className="w-4 h-4 shrink-0 text-zinc-900 dark:text-zinc-100" strokeWidth={1.75} />
                   <Label htmlFor="toggle-in-app" className="font-semibold text-sm cursor-pointer">
                     Thông báo trong ứng dụng (In-app)
                   </Label>
@@ -153,11 +152,11 @@ export function NotificationsSection({ settings, updateSetting }: NotificationsS
 
             {/* Kênh Email */}
             <div className={`p-4 rounded-xl border-2 transition-all flex items-start justify-between gap-3 ${
-              dbSettings.enable_email_reminder ? "border-indigo-500/40 bg-indigo-500/5" : "border-border bg-card"
+              dbSettings.enable_email_reminder ? "border-zinc-900/40 bg-zinc-100/60 dark:border-zinc-100/40 dark:bg-zinc-800/40" : "border-border bg-card"
             }`}>
               <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <Mail className="w-4 h-4 text-indigo-500" />
+                <div className="inline-flex items-center gap-2">
+                  <Mail className="w-4 h-4 shrink-0 text-zinc-900 dark:text-zinc-100" strokeWidth={1.75} />
                   <Label htmlFor="toggle-email" className="font-semibold text-sm cursor-pointer">
                     Thông báo qua Email
                   </Label>
@@ -182,8 +181,9 @@ export function NotificationsSection({ settings, updateSetting }: NotificationsS
           <div className="p-4 rounded-xl border bg-muted/30 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1">
-                <p className="text-sm font-semibold text-foreground flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 text-amber-500" /> Thời gian nhắc nhở hàng ngày (Reminder Time)
+                <p className="text-sm font-semibold text-foreground inline-flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 shrink-0 text-zinc-700 dark:text-zinc-300" strokeWidth={1.75} />
+                  <span>Thời gian nhắc nhở hàng ngày (Reminder Time)</span>
                 </p>
                 <p className="text-xs text-muted-foreground">
                   Chọn khung giờ thuận tiện nhất để Cronjob gửi thông báo đến bạn mỗi ngày.
@@ -234,10 +234,10 @@ export function NotificationsSection({ settings, updateSetting }: NotificationsS
                 variant="outline"
                 disabled={isSaving}
                 onClick={() => handleSaveReminderSettings()}
-                className="gap-1.5 h-8 text-xs font-semibold self-end sm:self-auto"
+                className="inline-flex items-center gap-1.5 h-8 text-xs font-semibold self-end sm:self-auto"
               >
-                <Save className="w-3.5 h-3.5" />
-                {isSaving ? "Đang lưu..." : "Lưu giờ nhắc nhở"}
+                <Save className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                <span>{isSaving ? "Đang lưu..." : "Lưu giờ nhắc nhở"}</span>
               </Button>
             </div>
           </div>
@@ -248,7 +248,7 @@ export function NotificationsSection({ settings, updateSetting }: NotificationsS
       <Card>
         <CardHeader>
           <div className="flex items-center gap-2">
-            <Smartphone className="w-5 h-5 text-indigo-500" />
+            <Smartphone className="w-5 h-5 shrink-0 text-zinc-900 dark:text-zinc-100" strokeWidth={1.75} />
             <div>
               <CardTitle className="text-lg">Sự kiện tương tác (In-App Events)</CardTitle>
               <CardDescription>Các sự kiện thi đấu, kết quả bài test và bảng xếp hạng.</CardDescription>
@@ -258,7 +258,7 @@ export function NotificationsSection({ settings, updateSetting }: NotificationsS
         <CardContent className="space-y-4">
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-start gap-3">
-              <Swords className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
+              <Swords className="w-5 h-5 text-zinc-700 dark:text-zinc-300 shrink-0 mt-0.5" strokeWidth={1.75} />
               <div>
                 <Label className="text-sm font-semibold">Lời mời thách đấu PvP Arena</Label>
                 <p className="text-xs text-muted-foreground">Thông báo ngay khi có bạn bè hoặc đối thủ mời bạn đấu từ vựng 1vs1.</p>
@@ -272,7 +272,7 @@ export function NotificationsSection({ settings, updateSetting }: NotificationsS
 
           <div className="flex items-center justify-between gap-4 pt-3 border-t">
             <div className="flex items-start gap-3">
-              <Brain className="w-5 h-5 text-pink-500 shrink-0 mt-0.5" />
+              <Brain className="w-5 h-5 text-zinc-700 dark:text-zinc-300 shrink-0 mt-0.5" strokeWidth={1.75} />
               <div>
                 <Label className="text-sm font-semibold">Thẻ Flashcard đến hạn ôn tập</Label>
                 <p className="text-xs text-muted-foreground">Báo khi có thẻ nhớ SRS bước vào chu kỳ ôn tập hôm nay.</p>
@@ -286,7 +286,7 @@ export function NotificationsSection({ settings, updateSetting }: NotificationsS
 
           <div className="flex items-center justify-between gap-4 pt-3 border-t">
             <div className="flex items-start gap-3">
-              <FileCheck2 className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
+              <FileCheck2 className="w-5 h-5 text-zinc-700 dark:text-zinc-300 shrink-0 mt-0.5" strokeWidth={1.75} />
               <div>
                 <Label className="text-sm font-semibold">Kết quả bài thi & Điểm số</Label>
                 <p className="text-xs text-muted-foreground">Nhận thông báo khi đề thi của bạn đã được hệ thống tính điểm xong.</p>
@@ -304,7 +304,7 @@ export function NotificationsSection({ settings, updateSetting }: NotificationsS
       <Card>
         <CardHeader>
           <div className="flex items-center gap-2">
-            <Mail className="w-5 h-5 text-blue-500" />
+            <Mail className="w-5 h-5 shrink-0 text-zinc-900 dark:text-zinc-100" strokeWidth={1.75} />
             <div>
               <CardTitle className="text-lg">Bản tin định kỳ (Email Newsletters)</CardTitle>
               <CardDescription>Báo cáo thành tích tổng hợp và các ưu đãi học viên.</CardDescription>
@@ -341,7 +341,7 @@ export function NotificationsSection({ settings, updateSetting }: NotificationsS
         <CardHeader>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Volume2 className="w-5 h-5 text-emerald-500" />
+              <Volume2 className="w-5 h-5 shrink-0 text-zinc-900 dark:text-zinc-100" strokeWidth={1.75} />
               <div>
                 <CardTitle className="text-lg">Hiệu ứng âm thanh (Sound FX)</CardTitle>
                 <CardDescription>Phát tiếng khi trả lời đúng, nhận coin hoặc chiến thắng trận đấu PvP.</CardDescription>

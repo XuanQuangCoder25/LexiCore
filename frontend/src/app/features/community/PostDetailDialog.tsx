@@ -87,8 +87,8 @@ export const PostDetailDialog: React.FC<PostDetailDialogProps> = ({
         {/* Header Dialog */}
         <div className="p-4 border-b border-border/60 bg-muted/20 flex items-center justify-between sticky top-0 z-20 backdrop-blur-md">
           <DialogHeader className="p-0">
-            <DialogTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
-              <MessageSquare className="w-4 h-4 text-primary" />
+            <DialogTitle className="text-sm font-semibold inline-flex items-center gap-2 text-foreground">
+              <MessageSquare className="w-4 h-4 shrink-0 text-zinc-900 dark:text-zinc-100" strokeWidth={1.75} />
               <span>Bài viết được chia sẻ</span>
             </DialogTitle>
           </DialogHeader>
@@ -97,13 +97,13 @@ export const PostDetailDialog: React.FC<PostDetailDialogProps> = ({
             <Button
               variant="outline"
               size="sm"
-              className="text-xs gap-1.5 h-7 text-primary hover:text-primary hover:bg-primary/10 border-primary/30 mr-6"
+              className="text-xs inline-flex items-center gap-1.5 h-7 text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 border-zinc-300 dark:border-zinc-700 mr-6"
               onClick={() => {
                 onClose();
                 onNavigateToCommunity(post.id);
               }}
             >
-              <ExternalLink className="w-3.5 h-3.5" />
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
               <span>Mở trong Community Hub</span>
             </Button>
           )}
@@ -113,12 +113,12 @@ export const PostDetailDialog: React.FC<PostDetailDialogProps> = ({
         <div className="p-4">
           {loading ? (
             <div className="py-16 flex flex-col items-center justify-center gap-2 text-muted-foreground">
-              <Loader2 className="w-7 h-7 animate-spin text-primary" />
+              <Loader2 className="w-7 h-7 shrink-0 animate-spin text-zinc-900 dark:text-zinc-100" strokeWidth={1.75} />
               <span className="text-xs">Đang tải bài viết thảo luận...</span>
             </div>
           ) : error || !post ? (
             <div className="py-16 text-center text-muted-foreground space-y-3">
-              <AlertCircle className="w-10 h-10 mx-auto text-destructive/70" />
+              <AlertCircle className="w-10 h-10 mx-auto text-red-600/80" strokeWidth={1.5} />
               <p className="text-sm font-medium text-foreground">
                 {error || 'Không tìm thấy bài viết.'}
               </p>

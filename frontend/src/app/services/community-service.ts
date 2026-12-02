@@ -1,4 +1,14 @@
 import axios from 'axios';
+import {
+  Globe,
+  Trophy,
+  Sparkles,
+  Brain,
+  Mic,
+  HelpCircle,
+  MessageSquare,
+  type LucideIcon,
+} from 'lucide-react';
 
 const api = axios.create({
   baseURL: '/api/community',
@@ -8,17 +18,23 @@ const api = axios.create({
   },
 });
 
-export const COMMUNITY_TOPICS_LIST = [
-  { id: 'all', label: 'Tất cả chủ đề', icon: 'Globe' },
-  { id: 'ielts', label: 'Luyện thi IELTS', icon: 'Trophy' },
-  { id: 'grammar', label: 'Ngữ pháp & Đặt câu', icon: 'Sparkles' },
-  { id: 'vocabulary', label: 'Từ vựng & Flashcards', icon: 'Brain' },
-  { id: 'speaking', label: 'Phát âm & Speaking', icon: 'Mic' },
-  { id: 'homework', label: 'Hỏi đáp bài tập', icon: 'HelpCircle' },
-  { id: 'general', label: 'Thảo luận chung', icon: 'MessageSquare' },
+export interface CommunityTopicItem {
+  id: 'all' | 'ielts' | 'grammar' | 'vocabulary' | 'speaking' | 'homework' | 'general';
+  label: string;
+  icon: LucideIcon;
+}
+
+export const COMMUNITY_TOPICS_LIST: readonly CommunityTopicItem[] = [
+  { id: 'all', label: 'Tất cả chủ đề', icon: Globe },
+  { id: 'ielts', label: 'Luyện thi IELTS', icon: Trophy },
+  { id: 'grammar', label: 'Ngữ pháp & Đặt câu', icon: Sparkles },
+  { id: 'vocabulary', label: 'Từ vựng & Flashcards', icon: Brain },
+  { id: 'speaking', label: 'Phát âm & Speaking', icon: Mic },
+  { id: 'homework', label: 'Hỏi đáp bài tập', icon: HelpCircle },
+  { id: 'general', label: 'Thảo luận chung', icon: MessageSquare },
 ] as const;
 
-export type TopicId = (typeof COMMUNITY_TOPICS_LIST)[number]['id'];
+export type TopicId = CommunityTopicItem['id'];
 
 export interface CommunityAuthor {
   id: string;

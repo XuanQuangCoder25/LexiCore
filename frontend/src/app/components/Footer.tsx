@@ -19,15 +19,17 @@ export function Footer() {
         <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-8">
           {/* Company Info */}
           <div className="space-y-4">
-            <div className="flex items-center space-x-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#151515] text-white">
-                <span className="font-bold text-xs tracking-wider">LC</span>
-              </div>
-              <span className="text-xl font-bold tracking-tight">LexiCore</span>
-            </div>
+            <a href="/" className="flex items-center space-x-2.5" title="Về trang chủ" aria-label="Về trang chủ LexiCore">
+              <img
+                src="/assets/logo_whale.png"
+                alt="LexiCore"
+                className="h-9 w-9 object-contain flex-shrink-0"
+              />
+              <span className="text-xl font-bold tracking-tight">LEXICORE</span>
+            </a>
             <p className="text-gray-400 leading-relaxed">
               Empowering millions of learners worldwide to master English through interactive, 
-              AI-powered lessons and a supportive global community.
+              smart spaced-repetition lessons and a supportive global community.
             </p>
             <div className="flex space-x-4">
               <Button size="icon" variant="ghost" className="text-gray-400 hover:text-white hover:bg-gray-800">

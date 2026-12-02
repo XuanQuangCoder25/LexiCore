@@ -226,7 +226,7 @@ export const Page: React.FC = () => {
         });
 
         gsap.to(
-          '[data-intro="badge"], [data-intro="headline"], [data-intro="buttons"], [data-intro="lead"], [data-intro="nav"]',
+          '[data-intro="headline"], [data-intro="buttons"], [data-intro="lead"], [data-intro="nav"]',
           {
             opacity: 1,
             duration: 0.4,
@@ -492,89 +492,75 @@ export const Page: React.FC = () => {
         1.05
       );
 
-      // 1.1: Badge blurs in (0.6s, power2.out)
+      // 1.1: Nav blurs in cleanly
       introTl.fromTo(
-        '[data-intro="badge"]',
-        { opacity: 0, filter: "blur(10px)" },
+        '[data-intro="nav"]',
+        { opacity: 0, filter: "blur(6px)" },
         {
           opacity: 1,
           filter: "blur(0px)",
-          duration: 0.6,
+          duration: 0.5,
           ease: "power2.out",
           clearProps: "filter",
         },
         1.1
       );
 
-      // 1.15: Nav blurs in from blur(8px)
-      introTl.fromTo(
-        '[data-intro="nav"]',
-        { opacity: 0, filter: "blur(8px)" },
-        {
-          opacity: 1,
-          filter: "blur(0px)",
-          duration: 0.6,
-          ease: "power2.out",
-          clearProps: "filter",
-        },
-        1.15
-      );
-
-      // 1.25: Headline words sequence (0.7s, power2.out, stagger 0.09)
+      // 1.15: Headline words sequence (crisp reveal, fast stagger so no word stays blurred)
       const headlineWords = mainEl.querySelectorAll(
         '[data-intro="headline"] [data-word]'
       );
-      introTl.set('[data-intro="headline"]', { opacity: 1 }, 1.25);
+      introTl.set('[data-intro="headline"]', { opacity: 1 }, 1.15);
       if (headlineWords.length) {
         introTl.fromTo(
           headlineWords,
-          { opacity: 0, filter: "blur(12px)", yPercent: 25 },
+          { opacity: 0, filter: "blur(6px)", yPercent: 20 },
           {
             opacity: 1,
             filter: "blur(0px)",
             yPercent: 0,
-            duration: 0.7,
-            stagger: 0.09,
+            duration: 0.5,
+            stagger: 0.045,
             ease: "power2.out",
             clearProps: "filter,transform",
           },
-          1.25
+          1.15
         );
       }
 
-      // 1.55: Buttons blur in
+      // 1.35: Buttons reveal crisply
       introTl.fromTo(
         '[data-intro="buttons"]',
-        { opacity: 0, filter: "blur(10px)" },
+        { opacity: 0, filter: "blur(6px)" },
         {
           opacity: 1,
           filter: "blur(0px)",
-          duration: 0.6,
+          duration: 0.45,
           ease: "power2.out",
           clearProps: "filter",
         },
-        1.55
+        1.35
       );
 
-      // 1.85: Lead blurs in
+      // 1.5: Lead reveals crisply
       introTl.fromTo(
         '[data-intro="lead"]',
-        { opacity: 0, filter: "blur(10px)" },
+        { opacity: 0, filter: "blur(6px)" },
         {
           opacity: 1,
           filter: "blur(0px)",
-          duration: 0.6,
+          duration: 0.5,
           ease: "power2.out",
           clearProps: "filter",
         },
-        1.85
+        1.5
       );
 
-      // 2.3: Unlock scrolling and refresh ScrollTrigger
+      // 1.95: Unlock scrolling and refresh ScrollTrigger
       introTl.add(() => {
         document.documentElement.removeAttribute("data-locked");
         ScrollTrigger.refresh();
-      }, 2.3);
+      }, 1.95);
 
       // M3 Through the Portal ScrollTrigger
       const proxy = { p: 0 };

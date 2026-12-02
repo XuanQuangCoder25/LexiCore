@@ -6,14 +6,9 @@ import {
   Globe,
   Users,
   HelpCircle,
-  Trophy,
-  Sparkles,
-  Brain,
-  Mic,
   MessageSquare,
-  Flame,
 } from 'lucide-react';
-import { COMMUNITY_TOPICS_LIST, TopicId } from '../../services/community-service';
+import { COMMUNITY_TOPICS_LIST } from '../../services/community-service';
 
 interface TopicSidebarProps {
   activeTab: 'all' | 'friends' | 'unanswered';
@@ -21,16 +16,6 @@ interface TopicSidebarProps {
   activeTopic: string;
   onTopicChange: (topic: string) => void;
 }
-
-const topicIcons: Record<string, React.ReactNode> = {
-  all: <Globe className="w-4 h-4" />,
-  ielts: <Trophy className="w-4 h-4 text-amber-500" />,
-  grammar: <Sparkles className="w-4 h-4 text-purple-500" />,
-  vocabulary: <Brain className="w-4 h-4 text-pink-500" />,
-  speaking: <Mic className="w-4 h-4 text-emerald-500" />,
-  homework: <HelpCircle className="w-4 h-4 text-blue-500" />,
-  general: <MessageSquare className="w-4 h-4 text-muted-foreground" />,
-};
 
 export const TopicSidebar: React.FC<TopicSidebarProps> = ({
   activeTab,
@@ -49,30 +34,30 @@ export const TopicSidebar: React.FC<TopicSidebarProps> = ({
           <Button
             variant={activeTab === 'all' ? 'secondary' : 'ghost'}
             size="sm"
-            className="w-full justify-start gap-2.5 font-medium text-sm h-9"
+            className="w-full justify-start inline-flex items-center gap-2.5 font-medium text-sm h-9"
             onClick={() => onTabChange('all')}
           >
-            <Globe className="w-4 h-4 text-primary" />
+            <Globe className="w-4 h-4 shrink-0 text-zinc-900 dark:text-zinc-100" strokeWidth={1.75} />
             <span>Tất cả thảo luận</span>
           </Button>
 
           <Button
             variant={activeTab === 'friends' ? 'secondary' : 'ghost'}
             size="sm"
-            className="w-full justify-start gap-2.5 font-medium text-sm h-9"
+            className="w-full justify-start inline-flex items-center gap-2.5 font-medium text-sm h-9"
             onClick={() => onTabChange('friends')}
           >
-            <Users className="w-4 h-4 text-blue-500" />
+            <Users className="w-4 h-4 shrink-0 text-zinc-700 dark:text-zinc-300" strokeWidth={1.75} />
             <span>Bài viết từ Bạn bè</span>
           </Button>
 
           <Button
             variant={activeTab === 'unanswered' ? 'secondary' : 'ghost'}
             size="sm"
-            className="w-full justify-start gap-2.5 font-medium text-sm h-9"
+            className="w-full justify-start inline-flex items-center gap-2.5 font-medium text-sm h-9"
             onClick={() => onTabChange('unanswered')}
           >
-            <HelpCircle className="w-4 h-4 text-orange-500" />
+            <HelpCircle className="w-4 h-4 shrink-0 text-zinc-700 dark:text-zinc-300" strokeWidth={1.75} />
             <span>Chưa có lời giải</span>
           </Button>
         </CardContent>
@@ -92,17 +77,18 @@ export const TopicSidebar: React.FC<TopicSidebarProps> = ({
 
           {COMMUNITY_TOPICS_LIST.map((topic) => {
             const isSelected = activeTopic === topic.id;
+            const TopicIcon = topic.icon || MessageSquare;
             return (
               <Button
                 key={topic.id}
                 variant={isSelected ? 'secondary' : 'ghost'}
                 size="sm"
-                className={`w-full justify-start gap-2.5 font-medium text-sm h-9 transition-colors ${
-                  isSelected ? 'font-semibold text-primary' : 'text-foreground/80 hover:text-foreground'
+                className={`w-full justify-start inline-flex items-center gap-2.5 font-medium text-sm h-9 transition-colors ${
+                  isSelected ? 'font-semibold text-zinc-900 dark:text-zinc-100' : 'text-foreground/80 hover:text-foreground'
                 }`}
                 onClick={() => onTopicChange(topic.id)}
               >
-                {topicIcons[topic.id] || <MessageSquare className="w-4 h-4" />}
+                <TopicIcon className="w-4 h-4 shrink-0 text-current" strokeWidth={1.75} />
                 <span className="truncate">{topic.label}</span>
               </Button>
             );

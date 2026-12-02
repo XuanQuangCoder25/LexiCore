@@ -2,7 +2,7 @@ import { Button } from "./ui/button";
 import { Card, CardContent } from "./ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
 import { Badge } from "./ui/badge";
-import { Star, MessageCircle, Users, ArrowRight, Quote } from "lucide-react";
+import { Star, MessageSquare, Users, ArrowRight, Quote } from "lucide-react";
 
 const testimonials = [
   {
@@ -92,16 +92,16 @@ export function CommunitySection() {
           {/* Success Stories */}
           <div className="space-y-8">
             <div className="flex items-center justify-between">
-              <h3 className="text-2xl font-semibold text-gray-900">Success Stories</h3>
-              <Button variant="ghost" className="text-blue-600 hover:text-blue-700">
-                View All Stories
-                <ArrowRight className="w-4 h-4 ml-2" />
+              <h3 className="text-2xl font-semibold text-zinc-900">Success Stories</h3>
+              <Button variant="ghost" className="text-zinc-900 hover:text-zinc-700 inline-flex items-center gap-2">
+                <span>View All Stories</span>
+                <ArrowRight className="w-4 h-4 shrink-0" strokeWidth={1.75} />
               </Button>
             </div>
 
             <div className="space-y-6">
               {testimonials.map((testimonial) => (
-                <Card key={testimonial.id} className="bg-white border-0 shadow-lg hover:shadow-xl transition-shadow">
+                <Card key={testimonial.id} className="bg-white border border-zinc-200 shadow-sm hover:shadow-md transition-shadow">
                   <CardContent className="p-6">
                     <div className="flex items-start gap-4">
                       <Avatar className="w-12 h-12">
@@ -112,27 +112,29 @@ export function CommunitySection() {
                       <div className="flex-1">
                         <div className="flex items-center justify-between mb-2">
                           <div>
-                            <h4 className="font-semibold text-gray-900">{testimonial.name}</h4>
-                            <p className="text-sm text-gray-600">{testimonial.role} • {testimonial.country}</p>
+                            <h4 className="font-semibold text-zinc-900">{testimonial.name}</h4>
+                            <p className="text-sm text-zinc-500">{testimonial.role} | {testimonial.country}</p>
                           </div>
-                          <div className="flex">
+                          <div className="flex items-center gap-0.5">
                             {[...Array(testimonial.rating)].map((_, i) => (
-                              <Star key={i} className="w-4 h-4 fill-yellow-400 text-yellow-400" />
+                              <Star key={i} className="w-4 h-4 shrink-0 fill-zinc-900 text-zinc-900" strokeWidth={1.75} />
                             ))}
                           </div>
                         </div>
                         
                         <div className="relative mb-4">
-                          <Quote className="absolute -top-2 -left-2 w-6 h-6 text-blue-200" />
-                          <p className="text-gray-700 italic pl-4">"{testimonial.text}"</p>
+                          <Quote className="absolute -top-2 -left-2 w-6 h-6 text-zinc-200" strokeWidth={1.75} />
+                          <p className="text-zinc-700 italic pl-4">"{testimonial.text}"</p>
                         </div>
                         
                         <div className="flex items-center gap-4">
-                          <Badge variant="secondary" className="bg-green-100 text-green-800">
+                          <Badge variant="secondary" className="bg-zinc-100 text-zinc-900 border border-zinc-200">
                             {testimonial.achievement}
                           </Badge>
-                          <div className="text-sm text-gray-600">
-                            {testimonial.beforeScore} → {testimonial.afterScore}
+                          <div className="text-sm text-zinc-600 inline-flex items-center gap-1.5">
+                            <span>{testimonial.beforeScore}</span>
+                            <ArrowRight className="w-3.5 h-3.5 shrink-0 text-zinc-500" strokeWidth={2} />
+                            <span>{testimonial.afterScore}</span>
                           </div>
                         </div>
                       </div>
@@ -146,25 +148,25 @@ export function CommunitySection() {
           {/* Community Forum Preview */}
           <div className="space-y-8">
             <div className="flex items-center justify-between">
-              <h3 className="text-2xl font-semibold text-gray-900">Community Forum</h3>
-              <Button variant="ghost" className="text-blue-600 hover:text-blue-700">
-                View All Posts
-                <ArrowRight className="w-4 h-4 ml-2" />
+              <h3 className="text-2xl font-semibold text-zinc-900">Community Forum</h3>
+              <Button variant="ghost" className="text-zinc-900 hover:text-zinc-700 inline-flex items-center gap-2">
+                <span>View All Posts</span>
+                <ArrowRight className="w-4 h-4 shrink-0" strokeWidth={1.75} />
               </Button>
             </div>
 
-            <Card className="bg-white border-0 shadow-lg">
+            <Card className="bg-white border border-zinc-200 shadow-sm">
               <CardContent className="p-6">
                 <div className="space-y-4">
                   {forumPosts.map((post, index) => (
-                    <div key={index} className="flex items-center justify-between p-4 hover:bg-gray-50 rounded-lg transition-colors cursor-pointer">
+                    <div key={index} className="flex items-center justify-between p-4 hover:bg-zinc-50 rounded-lg transition-colors cursor-pointer">
                       <div className="flex-1">
-                        <h4 className="font-medium text-gray-900 hover:text-blue-600 transition-colors">
+                        <h4 className="font-medium text-zinc-900 hover:text-zinc-700 transition-colors">
                           {post.title}
                         </h4>
-                        <div className="flex items-center gap-3 mt-2 text-sm text-gray-600">
+                        <div className="flex items-center gap-3 mt-2 text-sm text-zinc-500">
                           <span>by {post.author}</span>
-                          <span>•</span>
+                          <span>|</span>
                           <span>{post.time}</span>
                           <Badge variant="outline" className="text-xs">
                             {post.category}
@@ -172,8 +174,8 @@ export function CommunitySection() {
                         </div>
                       </div>
                       
-                      <div className="flex items-center gap-1 text-sm text-gray-500">
-                        <MessageCircle className="w-4 h-4" />
+                      <div className="inline-flex items-center gap-1.5 text-sm text-zinc-500">
+                        <MessageSquare className="w-4 h-4 shrink-0" strokeWidth={1.75} />
                         <span>{post.replies}</span>
                       </div>
                     </div>
@@ -184,17 +186,17 @@ export function CommunitySection() {
 
             {/* Community Stats */}
             <div className="grid grid-cols-2 gap-4">
-              <Card className="bg-blue-600 text-white border-0">
+              <Card className="bg-zinc-900 text-white border-0">
                 <CardContent className="p-6 text-center">
-                  <Users className="w-8 h-8 mx-auto mb-2" />
+                  <Users className="w-8 h-8 mx-auto mb-2" strokeWidth={1.5} />
                   <div className="text-2xl font-bold">2.5M+</div>
                   <div className="text-sm opacity-90">Active Members</div>
                 </CardContent>
               </Card>
               
-              <Card className="bg-green-600 text-white border-0">
+              <Card className="bg-zinc-800 text-white border-0">
                 <CardContent className="p-6 text-center">
-                  <MessageCircle className="w-8 h-8 mx-auto mb-2" />
+                  <MessageSquare className="w-8 h-8 mx-auto mb-2" strokeWidth={1.5} />
                   <div className="text-2xl font-bold">50K+</div>
                   <div className="text-sm opacity-90">Daily Messages</div>
                 </CardContent>
@@ -202,13 +204,13 @@ export function CommunitySection() {
             </div>
 
             {/* Join CTA */}
-            <Card className="bg-gradient-to-r from-purple-600 to-blue-600 text-white border-0">
+            <Card className="bg-zinc-950 text-white border-0">
               <CardContent className="p-6 text-center">
                 <h4 className="text-xl font-semibold mb-2">Ready to Join the Community?</h4>
                 <p className="text-sm opacity-90 mb-4">
                   Ask questions, share tips, and connect with learners worldwide
                 </p>
-                <Button size="lg" variant="secondary" className="bg-white text-purple-600 hover:bg-gray-100">
+                <Button size="lg" variant="secondary" className="bg-white text-zinc-900 hover:bg-zinc-100">
                   Join the Discussion
                 </Button>
               </CardContent>
