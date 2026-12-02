@@ -34,6 +34,8 @@ import {
   Award,
   Users,
   Plus,
+  Search,
+  X,
 } from "lucide-react";
 import { optimizeImageUrl } from "../../services/arena-service";
 import { ItemThumbnail, ItemTypeBadge, isFramedItemType } from "../shared/ItemVisual";
@@ -254,6 +256,9 @@ function getMetricDisplayLabel(
 export function AdminView() {
   const [activeTab, setActiveTab] = useState("items");
   const [itemFilterTab, setItemFilterTab] = useState<ItemCategoryKey>("all");
+  const [itemSearch, setItemSearch] = useState("");
+  const [itemStatusFilter, setItemStatusFilter] = useState<"all" | "active" | "inactive">("all");
+  const [itemSort, setItemSort] = useState<"default" | "price_asc" | "price_desc" | "level_asc" | "level_desc">("default");
   const [items, setItems] = useState<AdminItem[]>([]);
   const [collections, setCollections] = useState<AdminCollection[]>([]);
   const [goals, setGoals] = useState<AdminGoal[]>([]);
@@ -395,7 +400,7 @@ export function AdminView() {
           required_level: editFields.required_level,
           discount_percent: editFields.discount_percent ?? 0,
           duration_days: editFields.duration_days ?? 14,
-          collection_id: editFields.collection_id,
+          collection_id: editFields.collection_id || null,
           is_active: editFields.is_active !== undefined ? editFields.is_active : selectedItem.is_active,
         }),
       });
@@ -478,6 +483,7 @@ export function AdminView() {
           description: editCollectionFields.description,
           unlock_level: editCollectionFields.unlock_level,
           theme_color: editCollectionFields.theme_color,
+          image_url: editCollectionFields.image_url ?? selectedCollection.image_url ?? null,
           is_deleted: editCollectionFields.is_deleted !== undefined ? editCollectionFields.is_deleted : selectedCollection.is_deleted,
         }),
       });
@@ -773,9 +779,60 @@ export function AdminView() {
     ? <Badge variant="outline" className="text-emerald-500 border-emerald-500 bg-emerald-500/10">Đang bán</Badge>
     : <Badge variant="outline" className="text-destructive border-destructive bg-destructive/10">Ngưng bán</Badge>;
 
-  const filteredItems = itemFilterTab === "all"
-    ? items
-    : items.filter((item) => getItemTypeMeta(item.type).category === itemFilterTab);
+  // Các type không có khái niệm "yêu cầu level" (Booster, Voucher, Mystery Box)
+  const isLevellessType = (type: string) =>
+    ["STREAK_FREEZE", "STREAK_RESTORE", "EXP_BOOSTER", "COIN_BOOSTER",
+     "RANK_BOOST", "RANK_SHIELD", "MYSTERY_BOX", "SHOP_VOUCHER", "PAYMENT_VOUCHER"].includes(type);
+
+  // Helper: giá chuẩn hoá sang đơn vị quy đổi (Diamond > Coin, 1 Diamond = 100 Coin)
+  const normalizedPrice = (item: AdminItem) =>
+    item.price_type === "DIAMOND" ? item.price * 100 : item.price;
+
+  // Helper: level chuẩn hoá — type không có level => Infinity (xếp sau cùng)
+  const normalizedLevel = (item: AdminItem) =>
+    isLevellessType(item.type) ? Infinity : (item.required_level ?? 1);
+
+  const filteredItems = (() => {
+    let result = itemFilterTab === "all"
+      ? items
+      : items.filter((item) => getItemTypeMeta(item.type).category === itemFilterTab);
+
+    // Tìm kiếm theo tên hoặc mô tả
+    const q = itemSearch.trim().toLowerCase();
+    if (q) result = result.filter(item =>
+      item.name.toLowerCase().includes(q) || (item.description ?? "").toLowerCase().includes(q)
+    );
+
+    // Lọc trạng thái
+    if (itemStatusFilter === "active") result = result.filter(item => isActive(item));
+    if (itemStatusFilter === "inactive") result = result.filter(item => !isActive(item));
+
+    // Sắp xếp
+    if (itemSort === "price_asc")
+      result = [...result].sort((a, b) => normalizedPrice(a) - normalizedPrice(b));
+    else if (itemSort === "price_desc")
+      result = [...result].sort((a, b) => normalizedPrice(b) - normalizedPrice(a));
+    else if (itemSort === "level_asc") {
+      // Có level: thấp → cao; không level (Infinity): xếp sau cùng
+      const hasLevel = result.filter(i => normalizedLevel(i) !== Infinity);
+      const noLevel  = result.filter(i => normalizedLevel(i) === Infinity);
+      result = [
+        ...hasLevel.sort((a, b) => normalizedLevel(a) - normalizedLevel(b)),
+        ...noLevel,
+      ];
+    }
+    else if (itemSort === "level_desc") {
+      // Có level: cao → thấp; không level: vẫn xếp sau cùng (không phải đầu)
+      const hasLevel = result.filter(i => normalizedLevel(i) !== Infinity);
+      const noLevel  = result.filter(i => normalizedLevel(i) === Infinity);
+      result = [
+        ...hasLevel.sort((a, b) => normalizedLevel(b) - normalizedLevel(a)),
+        ...noLevel,
+      ];
+    }
+
+    return result;
+  })();
 
   const itemCategoryTabs = STORE_FILTER_CATEGORIES.map((cat) => ({
     value: cat.value,
@@ -898,6 +955,68 @@ export function AdminView() {
               />
             </div>
 
+            {/* ── Search + Filter bar ── */}
+            <div className="px-4 py-2.5 border-b bg-muted/5 flex flex-wrap items-center gap-2">
+              {/* Search */}
+              <div className="relative flex-1 min-w-[180px]">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Tìm theo tên, mô tả..."
+                  value={itemSearch}
+                  onChange={e => setItemSearch(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 text-sm bg-background border rounded-md outline-none focus:ring-1 focus:ring-primary"
+                />
+                {itemSearch && (
+                  <button
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    onClick={() => setItemSearch("")}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {/* Status filter */}
+              <select
+                className="text-sm bg-background border rounded-md px-2 py-1.5 outline-none focus:ring-1 focus:ring-primary"
+                value={itemStatusFilter}
+                onChange={e => setItemStatusFilter(e.target.value as "all" | "active" | "inactive")}
+              >
+                <option value="all">Tất cả trạng thái</option>
+                <option value="active">Đang bán</option>
+                <option value="inactive">Ngưng bán</option>
+              </select>
+
+              {/* Sort */}
+              <select
+                className="text-sm bg-background border rounded-md px-2 py-1.5 outline-none focus:ring-1 focus:ring-primary"
+                value={itemSort}
+                onChange={e => setItemSort(e.target.value as typeof itemSort)}
+              >
+                <option value="default">Sắp xếp mặc định</option>
+                <option value="price_asc">Giá tăng dần</option>
+                <option value="price_desc">Giá giảm dần</option>
+                <option value="level_asc">Level tăng dần</option>
+                <option value="level_desc">Level giảm dần</option>
+              </select>
+
+              {/* Reset badge */}
+              {(itemSearch || itemStatusFilter !== "all" || itemSort !== "default") && (
+                <button
+                  className="text-xs text-muted-foreground hover:text-destructive flex items-center gap-1 transition-colors"
+                  onClick={() => { setItemSearch(""); setItemStatusFilter("all"); setItemSort("default"); }}
+                >
+                  <X className="w-3 h-3" /> Xoá bộ lọc
+                </button>
+              )}
+
+              {/* Result count */}
+              <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+                {filteredItems.length}/{items.length} vật phẩm
+              </span>
+            </div>
+
             {items.length === 0 ? (
               <div className="text-center py-16 text-muted-foreground">
                 <Package className="w-12 h-12 mx-auto mb-3 opacity-20" />
@@ -905,8 +1024,8 @@ export function AdminView() {
               </div>
             ) : filteredItems.length === 0 ? (
               <div className="text-center py-14 text-muted-foreground">
-                <Package className="w-10 h-10 mx-auto mb-2.5 opacity-25" />
-                <p>Chưa có vật phẩm nào trong danh mục này.</p>
+                <Search className="w-10 h-10 mx-auto mb-2.5 opacity-25" />
+                <p>{itemSearch ? `Không tìm thấy vật phẩm nào khớp với "${itemSearch}".` : "Không có vật phẩm nào phù hợp với bộ lọc."}</p>
               </div>
             ) : (
               <Table>
@@ -917,6 +1036,7 @@ export function AdminView() {
                     <TableHead>Giá</TableHead>
                     <TableHead>Trạng thái</TableHead>
                     <TableHead>Bộ sưu tập</TableHead>
+                    <TableHead>Level</TableHead>
                     <TableHead className="text-right pr-6">Hành động</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -982,16 +1102,29 @@ export function AdminView() {
                       </TableCell>
                       <TableCell className="py-3">{getStatusBadge(item)}</TableCell>
                       <TableCell className="py-3">
-                        {(item.type === "AVATAR" || item.type === "COVER_PHOTO") && item.collection_name ? (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2 py-1 rounded-full bg-muted border border-border text-foreground/70 max-w-[160px] truncate">
-                            <BookImage className="w-3 h-3 shrink-0 text-muted-foreground" />
-                            <span className="truncate">{item.collection_name}</span>
-                          </span>
-                        ) : (item.type === "AVATAR" || item.type === "COVER_PHOTO") ? (
-                          <span className="text-xs text-muted-foreground/50 italic">Chưa gán</span>
-                        ) : (
-                          <span className="text-muted-foreground/30">—</span>
-                        )}
+                        {(item.type === "AVATAR" || item.type === "COVER_PHOTO") && item.collection_name ? (() => {
+                          const col = collections.find(c => c.id === item.collection_id);
+                          const color = col?.theme_color || "#6366f1";
+                          return (
+                            <span
+                              className="inline-flex items-center text-xs font-semibold px-2 py-0.5 rounded-full max-w-[160px] truncate"
+                              style={{
+                                background: `${color}22`,
+                                border: `1px solid ${color}55`,
+                                color: color,
+                              }}
+                            >
+                              <span className="truncate">{item.collection_name}</span>
+                            </span>
+                          );
+                        })() : (item.type === "AVATAR" || item.type === "COVER_PHOTO") ? (
+                          <span className="text-xs text-muted-foreground/50 italic">Tự do</span>
+                        ) : null}
+                      </TableCell>
+                      <TableCell className="py-3">
+                        {(item.type === "AVATAR" || item.type === "COVER_PHOTO") ? (
+                          <span className="text-xs font-semibold text-muted-foreground">Lv. {item.required_level ?? 1}</span>
+                        ) : null}
                       </TableCell>
                       <TableCell className="text-right pr-6 py-3">
                         <Button variant="secondary" size="sm" onClick={() => openDetail(item)}>
@@ -1532,14 +1665,20 @@ export function AdminView() {
                   <div className="mb-4 flex flex-col gap-1.5 border-b pb-4">
                     <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Thuộc bộ sưu tập</span>
                     <select
-                      className="bg-background border rounded-md px-2 py-1.5 text-sm font-medium outline-none focus:ring-1 focus:ring-primary"
-                      value={editFields.collection_id ?? selectedItem.collection_id ?? ""}
-                      onChange={(e) => setEditFields(f => ({ ...f, collection_id: e.target.value || undefined }))}
+                      className="bg-background border rounded-md px-2 py-1.5 text-sm font-medium outline-none focus:ring-1 focus:ring-primary overflow-y-auto"
+                      size={1}
+                      style={{ maxHeight: "200px" }}
+                      value={editFields.collection_id !== undefined ? editFields.collection_id : (selectedItem.collection_id ?? "")}
+                      onChange={(e) => setEditFields(f => ({ ...f, collection_id: e.target.value }))}
                     >
-                      <option value="">— Chưa gán bộ sưu tập nào —</option>
-                      {collections.map(c => (
-                        <option key={c.id} value={c.id}>{c.name}</option>
-                      ))}
+                      <option value="">— Tự do (không thuộc bộ sưu tập nào) —</option>
+                      {[...collections]
+                        .sort((a, b) => (a.unlock_level ?? 0) - (b.unlock_level ?? 0))
+                        .map(c => (
+                          <option key={c.id} value={c.id}>
+                            {c.unlock_level ?? 1}. {c.name}
+                          </option>
+                        ))}
                     </select>
                     <p className="text-[11px] text-muted-foreground">Thay đổi sẽ được lưu khi nhấn "Lưu thay đổi".</p>
                   </div>
@@ -1642,6 +1781,79 @@ export function AdminView() {
                   </div>
                 </div>
               ))}
+
+              {/* ── Ảnh đại diện bộ sưu tập ── */}
+              {(() => {
+                const currentUrl = editCollectionFields.image_url !== undefined
+                  ? editCollectionFields.image_url
+                  : (selectedCollection.image_url ?? "");
+                // Các ảnh bìa trong chính collection này
+                const coverPhotos = items.filter(
+                  i => i.type === "COVER_PHOTO" && i.collection_id === selectedCollection.id && i.image_url
+                );
+                return (
+                  <div className="flex flex-col gap-3 border-b pb-4">
+                    <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Ảnh đại diện bộ sưu tập</span>
+
+                    {/* Preview hiện tại */}
+                    <div className="flex items-center gap-3">
+                      {currentUrl ? (
+                        <div className="w-28 h-16 rounded-lg overflow-hidden border shadow-sm shrink-0">
+                          <img src={currentUrl} alt="preview" className="w-full h-full object-cover" />
+                        </div>
+                      ) : (
+                        <div
+                          className="w-28 h-16 rounded-lg border shadow-sm shrink-0 flex items-center justify-center font-bold text-white text-xl"
+                          style={{ backgroundColor: editCollectionFields.theme_color || selectedCollection.theme_color || "#3b82f6" }}
+                        >
+                          {selectedCollection.name.charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs text-muted-foreground mb-1">Nhập URL Cloudinary hoặc chọn ảnh bìa bên dưới</p>
+                        <input
+                          type="text"
+                          placeholder="https://res.cloudinary.com/..."
+                          className="w-full bg-background border rounded-md px-2 py-1.5 text-xs outline-none focus:ring-1 focus:ring-primary"
+                          value={currentUrl}
+                          onChange={e => setEditCollectionFields(f => ({ ...f, image_url: e.target.value }))}
+                        />
+                        {currentUrl && (
+                          <button
+                            className="text-[11px] text-destructive/70 hover:text-destructive mt-1"
+                            onClick={() => setEditCollectionFields(f => ({ ...f, image_url: "" }))}
+                          >
+                            Xoá ảnh đại diện
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Chọn từ ảnh bìa trong collection */}
+                    {coverPhotos.length > 0 && (
+                      <div>
+                        <p className="text-[11px] text-muted-foreground mb-2">Chọn nhanh từ ảnh bìa trong bộ sưu tập:</p>
+                        <div className="flex flex-wrap gap-2">
+                          {coverPhotos.map(cover => (
+                            <button
+                              key={cover.id}
+                              title={cover.name}
+                              onClick={() => setEditCollectionFields(f => ({ ...f, image_url: cover.image_url }))}
+                              className={`w-20 h-12 rounded-md overflow-hidden border-2 transition-all shrink-0 ${
+                                currentUrl === cover.image_url
+                                  ? "border-primary shadow-md scale-105"
+                                  : "border-transparent hover:border-muted-foreground/40"
+                              }`}
+                            >
+                              <img src={cover.image_url} alt={cover.name} className="w-full h-full object-cover" />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Toggle bán / ngưng bán */}
               <div className="pt-4 border-t">

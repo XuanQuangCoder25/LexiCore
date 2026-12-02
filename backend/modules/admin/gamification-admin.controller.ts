@@ -270,10 +270,10 @@ export const createCollection = async (req: Request, res: Response): Promise<voi
 
 export const updateCollection = async (req: Request, res: Response): Promise<void> => {
     const { id } = req.params;
-    const { name, description, unlock_level, theme_color, is_deleted } = req.body;
+    const { name, description, unlock_level, theme_color, is_deleted, image_url } = req.body;
 
-    let query = `UPDATE collections SET name=?, description=?, unlock_level=?, theme_color=?`;
-    const params: any[] = [name, description, unlock_level, theme_color];
+    let query = `UPDATE collections SET name=?, description=?, unlock_level=?, theme_color=?, image_url=?`;
+    const params: any[] = [name, description, unlock_level, theme_color, image_url ?? null];
     
     if (is_deleted !== undefined) {
         query += `, is_deleted=?`;
