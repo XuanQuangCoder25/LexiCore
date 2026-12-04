@@ -56,11 +56,11 @@ export function LoginPage() {
       }
     } catch (err: unknown) {
       const e = err as { status?: number; message?: string };
-      if (e.status === 403) {
+      if (e.status === 403 && !String(e.message || "").toLowerCase().includes("khóa")) {
         navigate("/verify-otp", { state: { email, mode: "REGISTER" } });
         return;
       }
-      setError(e.message || "Đăng nhập thất bại.");
+      setError(e.message || "Đăng nhập thất bại. Vui lòng thử lại.");
     } finally {
       setIsLoading(false);
     }

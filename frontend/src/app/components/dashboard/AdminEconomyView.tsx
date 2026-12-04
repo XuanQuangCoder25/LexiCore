@@ -37,7 +37,6 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { optimizeImageUrl } from "../../services/arena-service";
 import { ItemThumbnail, ItemTypeBadge, isFramedItemType } from "../shared/ItemVisual";
 import {
   ITEM_TYPE_META,
@@ -1165,11 +1164,15 @@ export function AdminView() {
                     <TableCell className="font-medium pl-6 py-3">
                       <div className="flex items-center gap-3.5">
                         {coll.image_url ? (
-                          <div className="w-24 h-14 rounded-lg overflow-hidden border shadow-xs shrink-0 bg-muted">
-                            <img
-                              src={optimizeImageUrl(coll.image_url, { width: 220, aspectRatio: '16:9' })}
-                              alt={coll.name}
-                              className="w-full h-full object-cover"
+                          <div className="w-24 h-14 rounded-lg overflow-hidden border shadow-xs shrink-0 bg-muted flex items-center justify-center">
+                            <ItemThumbnail
+                              imageUrl={coll.image_url}
+                              name={coll.name}
+                              type="COVER_PHOTO"
+                              width={220}
+                              aspectRatio="16:9"
+                              fallbackIconClassName="w-5 h-5"
+                              useTintedFallback
                             />
                           </div>
                         ) : (
@@ -1726,19 +1729,29 @@ export function AdminView() {
 
             <div className="space-y-5 py-2">
               <div className="flex items-center gap-4">
-                {selectedCollection.image_url ? (
-                  <div className="w-28 h-16 rounded-xl overflow-hidden border shadow-sm shrink-0">
-                    <img
-                      src={optimizeImageUrl(selectedCollection.image_url, { width: 280, aspectRatio: '16:9' })}
-                      alt={selectedCollection.name}
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                ) : (
-                  <div className="w-16 h-16 rounded-xl shadow-sm border flex items-center justify-center font-bold text-white text-xl shrink-0" style={{ backgroundColor: selectedCollection.theme_color || "#3b82f6" }}>
-                    {selectedCollection.name.charAt(0).toUpperCase()}
-                  </div>
-                )}
+                {(() => {
+                  const headerPreviewUrl =
+                    editCollectionFields.image_url !== undefined
+                      ? editCollectionFields.image_url
+                      : (selectedCollection.image_url ?? "");
+                  return headerPreviewUrl ? (
+                    <div className="w-28 h-16 rounded-xl overflow-hidden border shadow-sm shrink-0 bg-muted flex items-center justify-center">
+                      <ItemThumbnail
+                        imageUrl={headerPreviewUrl}
+                        name={selectedCollection.name}
+                        type="COVER_PHOTO"
+                        width={280}
+                        aspectRatio="16:9"
+                        fallbackIconClassName="w-6 h-6"
+                        useTintedFallback
+                      />
+                    </div>
+                  ) : (
+                    <div className="w-16 h-16 rounded-xl shadow-sm border flex items-center justify-center font-bold text-white text-xl shrink-0" style={{ backgroundColor: selectedCollection.theme_color || "#3b82f6" }}>
+                      {selectedCollection.name.charAt(0).toUpperCase()}
+                    </div>
+                  );
+                })()}
                 <div>
                   <h3 className="font-bold text-lg">{selectedCollection.name}</h3>
                   <p className="text-sm text-muted-foreground">{selectedCollection.total_items} vật phẩm</p>
@@ -1798,8 +1811,16 @@ export function AdminView() {
                     {/* Preview hiện tại */}
                     <div className="flex items-center gap-3">
                       {currentUrl ? (
-                        <div className="w-28 h-16 rounded-lg overflow-hidden border shadow-sm shrink-0">
-                          <img src={currentUrl} alt="preview" className="w-full h-full object-cover" />
+                        <div className="w-28 h-16 rounded-lg overflow-hidden border shadow-sm shrink-0 bg-muted flex items-center justify-center">
+                          <ItemThumbnail
+                            imageUrl={currentUrl}
+                            name={selectedCollection.name}
+                            type="COVER_PHOTO"
+                            width={280}
+                            aspectRatio="16:9"
+                            fallbackIconClassName="w-6 h-6"
+                            useTintedFallback
+                          />
                         </div>
                       ) : (
                         <div
@@ -1820,6 +1841,7 @@ export function AdminView() {
                         />
                         {currentUrl && (
                           <button
+                            type="button"
                             className="text-[11px] text-destructive/70 hover:text-destructive mt-1"
                             onClick={() => setEditCollectionFields(f => ({ ...f, image_url: "" }))}
                           >
@@ -1837,15 +1859,24 @@ export function AdminView() {
                           {coverPhotos.map(cover => (
                             <button
                               key={cover.id}
+                              type="button"
                               title={cover.name}
                               onClick={() => setEditCollectionFields(f => ({ ...f, image_url: cover.image_url }))}
-                              className={`w-20 h-12 rounded-md overflow-hidden border-2 transition-all shrink-0 ${
+                              className={`w-20 h-12 rounded-md overflow-hidden border-2 transition-all shrink-0 bg-muted flex items-center justify-center ${
                                 currentUrl === cover.image_url
                                   ? "border-primary shadow-md scale-105"
                                   : "border-transparent hover:border-muted-foreground/40"
                               }`}
                             >
-                              <img src={cover.image_url} alt={cover.name} className="w-full h-full object-cover" />
+                              <ItemThumbnail
+                                imageUrl={cover.image_url}
+                                name={cover.name}
+                                type="COVER_PHOTO"
+                                width={200}
+                                aspectRatio="16:9"
+                                fallbackIconClassName="w-4 h-4"
+                                useTintedFallback
+                              />
                             </button>
                           ))}
                         </div>

@@ -16,6 +16,77 @@ import { emitMaintenanceFrom503 } from "./maintenance";
 
 const REFRESH_URL = "/api/auth/refresh-token";
 const LOGIN_PAGE  = "/login";
+const PUBLIC_AUTH_URLS = [
+    "/api/auth/login",
+    "/api/auth/register",
+    "/api/auth/verify-email",
+    "/api/auth/forgot-password",
+    "/api/auth/reset-password",
+    "/api/auth/resend-otp",
+    "/api/auth/verify-otp",
+    REFRESH_URL,
+];
+
+const RAW_TECHNICAL_ERROR_PATTERN =
+    /^(Request failed with status code \d+|Network Error|timeout of \d+ms exceeded)/i;
+
+const FRIENDLY_STATUS_MESSAGES: Record<number, string> = {
+    400: "Thông tin gửi lên chưa hợp lệ. Vui lòng kiểm tra lại.",
+    401: "Phiên đăng nhập đã hết hạn hoặc thông tin xác thực chưa đúng. Vui lòng thử lại.",
+    403: "Bạn không có quyền thực hiện thao tác này.",
+    404: "Không tìm thấy dữ liệu hoặc tính năng được yêu cầu.",
+    408: "Yêu cầu xử lý quá lâu. Vui lòng thử lại.",
+    409: "Dữ liệu bị trùng lặp hoặc đã tồn tại. Vui lòng kiểm tra lại.",
+    413: "Dung lượng dữ liệu tải lên vượt quá giới hạn cho phép.",
+    422: "Dữ liệu nhập vào chưa đúng định dạng. Vui lòng kiểm tra lại.",
+    429: "Bạn thao tác quá nhanh. Vui lòng chờ một lát rồi thử lại.",
+    500: "Hệ thống đang gặp sự cố tạm thời hoặc chưa phản hồi. Vui lòng thử lại sau ít phút.",
+    502: "Máy chủ đang tạm thời gián đoạn. Vui lòng thử lại sau ít phút.",
+    503: "Máy chủ đang bận hoặc bảo trì. Vui lòng thử lại sau ít phút.",
+    504: "Máy chủ phản hồi quá lâu. Vui lòng thử lại sau ít phút.",
+};
+
+/**
+ * Chuyển đổi lỗi kỹ thuật (Axios / HTTP code) sang thông báo tiếng Việt thân thiện,
+ * ưu tiên thông điệp nghiệp vụ mà backend trả về.
+ */
+export function getFriendlyHttpErrorMessage(
+    error: unknown,
+    fallback = "Đã xảy ra lỗi không mong muốn. Vui lòng thử lại."
+): string {
+    const axiosErr = error as AxiosError<{ message?: string; error?: string }> | undefined;
+    const serverMessage =
+        axiosErr?.response?.data?.message || axiosErr?.response?.data?.error;
+
+    if (
+        typeof serverMessage === "string" &&
+        serverMessage.trim() &&
+        !RAW_TECHNICAL_ERROR_PATTERN.test(serverMessage.trim())
+    ) {
+        return serverMessage.trim();
+    }
+
+    const rawMessage = typeof axiosErr?.message === "string" ? axiosErr.message.trim() : "";
+
+    if (!axiosErr?.response) {
+        if (axiosErr?.code === "ECONNABORTED" || /timeout/i.test(rawMessage)) {
+            return "Kết nối tới máy chủ bị quá thời gian. Vui lòng thử lại sau.";
+        }
+        return "Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối mạng hoặc thử lại sau.";
+    }
+
+    const status = axiosErr.response.status;
+    if (FRIENDLY_STATUS_MESSAGES[status]) {
+        return FRIENDLY_STATUS_MESSAGES[status];
+    }
+    if (status >= 500) {
+        return "Hệ thống đang gặp sự cố tạm thời. Vui lòng thử lại sau ít phút.";
+    }
+    if (rawMessage && !RAW_TECHNICAL_ERROR_PATTERN.test(rawMessage)) {
+        return rawMessage;
+    }
+    return fallback;
+}
 
 // Chi goi refresh 1 lan du nhieu request cung fail
 let isRefreshing = false;
@@ -62,13 +133,17 @@ httpClient.interceptors.response.use(
             }
         }
 
-        const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
+        const originalRequest = error.config as (InternalAxiosRequestConfig & { _retry?: boolean }) | undefined;
+        const requestUrl = originalRequest?.url ?? "";
+        const isPublicAuthRequest = PUBLIC_AUTH_URLS.some((u) => requestUrl.includes(u));
 
         if (
             error.response?.status !== 401 ||
+            !originalRequest ||
             originalRequest._retry ||
-            originalRequest.url === REFRESH_URL
+            isPublicAuthRequest
         ) {
+            error.message = getFriendlyHttpErrorMessage(error);
             return Promise.reject(error);
         }
 
@@ -100,6 +175,12 @@ httpClient.interceptors.response.use(
             processQueue(null);
             return httpClient(originalRequest);
         } catch (refreshError) {
+            if (refreshError instanceof Error) {
+                refreshError.message = getFriendlyHttpErrorMessage(
+                    refreshError,
+                    "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+                );
+            }
             processQueue(refreshError);
             tokenStore.clear();
             window.location.href = LOGIN_PAGE;
