@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import httpClient from '../../../services/httpClient';
-import { srsService, ForecastDayItem, ReviewedCardItem } from '../../../services/srs-service';
+import { srsService, ForecastDayItem } from '../../../services/srs-service';
 import type { StreakStatusInfo } from '../../../utils/streakHelper';
 
 const API_BASE = `${(import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')}/api/v1/dashboard`;
@@ -75,7 +75,6 @@ export interface DashboardData {
   stats: DashboardStats | null;
   retentionData: RetentionPoint[];
   forecastData: ForecastDayItem[];
-  reviewedCards: ReviewedCardItem[];
   courses: CourseProgress[];
   nextLessons: NextLesson[];
   activities: DashboardActivities | null;
@@ -86,7 +85,6 @@ export function useDashboardData() {
     stats: null,
     retentionData: [],
     forecastData: [],
-    reviewedCards: [],
     courses: [],
     nextLessons: [],
     activities: null,
@@ -100,21 +98,19 @@ export function useDashboardData() {
     setError(null);
     const ts = Date.now();
     try {
-      const [statsRes, retRes, coursesRes, lessonsRes, activitiesRes, forecastRes, reviewedCardsRes] = await Promise.all([
+      const [statsRes, retRes, coursesRes, lessonsRes, activitiesRes, forecastRes] = await Promise.all([
         httpClient.get<DashboardStats>(`${API_BASE}/stats?_t=${ts}`),
         httpClient.get<RetentionPoint[]>(`${API_BASE}/retention?_t=${ts}`),
         httpClient.get<CourseProgress[]>(`${API_BASE}/courses?_t=${ts}`),
         httpClient.get<NextLesson[]>(`${API_BASE}/lessons?_t=${ts}`),
         httpClient.get<DashboardActivities>(`${API_BASE}/activities?_t=${ts}`),
         srsService.getForecast().catch(() => ({ success: false, data: [] })),
-        srsService.getReviewedCards().catch(() => ({ success: false, data: [] })),
       ]);
 
       setData({
         stats: statsRes.data,
         retentionData: Array.isArray(retRes.data) ? retRes.data : [],
         forecastData: Array.isArray(forecastRes?.data) ? forecastRes.data : [],
-        reviewedCards: Array.isArray(reviewedCardsRes?.data) ? reviewedCardsRes.data : [],
         courses: Array.isArray(coursesRes.data) ? coursesRes.data : [],
         nextLessons: Array.isArray(lessonsRes.data) ? lessonsRes.data : [],
         activities: activitiesRes.data || { achievements: [], weeklyActivityScore: 0 },

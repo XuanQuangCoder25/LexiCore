@@ -148,8 +148,6 @@ export function DashboardView({ onNavigateTab, userName }: DashboardViewProps) {
         data={data.retentionData}
         dueCardsToday={data.stats.dueCardsToday ?? 0}
         forecastData={data.forecastData}
-        reviewedCards={data.reviewedCards}
-        onNavigateTab={handleNavigate}
       />
     </div>
   );
