@@ -1,4 +1,5 @@
 import httpClient from './httpClient';
+import { tokenStore } from './tokenStore';
 
 export const authService = {
   register: async (data: unknown) => {
@@ -12,8 +13,12 @@ export const authService = {
   },
 
   logout: async () => {
-    const res = await httpClient.post('/api/auth/logout');
-    return res.data;
+    try {
+      const res = await httpClient.post('/api/auth/logout');
+      return res.data;
+    } finally {
+      tokenStore.clear();
+    }
   },
 
   verifyEmail: async (data: { email: string; otp_code: string }) => {
@@ -21,13 +26,19 @@ export const authService = {
     return res.data;
   },
 
-  getMe: async () => {
-    const res = await httpClient.get('/api/auth/me');
+  getMe: async (options?: { skipAuthRedirect?: boolean }) => {
+    const res = await httpClient.get('/api/auth/me', {
+      skipAuthRedirect: options?.skipAuthRedirect,
+    });
     return res.data;
   },
 
   refreshToken: async () => {
     const res = await httpClient.post('/api/auth/refresh-token');
+    const newToken = res.data?.accessToken || res.data?.token;
+    if (newToken) {
+      tokenStore.setToken(newToken);
+    }
     return res.data;
   },
 

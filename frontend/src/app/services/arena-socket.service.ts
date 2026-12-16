@@ -2,6 +2,7 @@ import { io, Socket } from 'socket.io-client';
 import axios from 'axios';
 import { tokenStore } from './tokenStore';
 import { getSocketServerUrl } from './socket-config';
+import { isPublicRoute } from './httpClient';
 
 export interface ArenaPlayerInfo {
   id: string;
@@ -197,9 +198,11 @@ class ArenaSocketService {
       console.log('[Arena Socket Client] Token refreshed, reconnecting...');
       this.socket?.connect();
     } catch {
-      console.warn('[Arena Socket Client] Token refresh failed, redirecting to login');
+      console.warn('[Arena Socket Client] Token refresh failed');
       tokenStore.clear();
-      window.location.href = '/login';
+      if (typeof window !== 'undefined' && !isPublicRoute(window.location.pathname)) {
+        window.location.href = '/login';
+      }
     }
   }
 

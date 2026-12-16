@@ -41,24 +41,17 @@ export const Page: React.FC = () => {
   const mainRef = useRef<HTMLElement>(null);
   const heroCopyWrapRef = useRef<HTMLDivElement>(null);
 
-  // Background auth check on mount
+  // Background auth check on mount (silent — never triggers login redirect on Landing Page)
   useEffect(() => {
     let isCurrent = true;
     authCheckPromiseRef.current = (async () => {
       try {
-        await authService.getMe();
+        await authService.getMe({ skipAuthRedirect: true });
         if (isCurrent) setIsAuthenticated(true);
         return true;
       } catch {
-        try {
-          await authService.refreshToken();
-          await authService.getMe();
-          if (isCurrent) setIsAuthenticated(true);
-          return true;
-        } catch {
-          if (isCurrent) setIsAuthenticated(false);
-          return false;
-        }
+        if (isCurrent) setIsAuthenticated(false);
+        return false;
       }
     })();
 

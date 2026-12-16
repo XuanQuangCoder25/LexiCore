@@ -14,8 +14,31 @@ import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
 import { tokenStore } from "./tokenStore";
 import { emitMaintenanceFrom503 } from "./maintenance";
 
+declare module "axios" {
+    export interface AxiosRequestConfig {
+        skipAuthRedirect?: boolean;
+    }
+}
+
 const REFRESH_URL = "/api/auth/refresh-token";
 const LOGIN_PAGE  = "/login";
+
+export const PUBLIC_ROUTES = [
+    "/",
+    "/landing",
+    "/login",
+    "/register",
+    "/forgot-password",
+    "/verify-otp",
+    "/reset-password",
+] as const;
+
+export function isPublicRoute(pathname?: string): boolean {
+    const rawPath =
+        pathname ?? (typeof window !== "undefined" ? window.location.pathname : "/");
+    const normalized = !rawPath || rawPath === "/" ? "/" : rawPath.replace(/\/+$/, "");
+    return (PUBLIC_ROUTES as readonly string[]).includes(normalized);
+}
 const PUBLIC_AUTH_URLS = [
     "/api/auth/login",
     "/api/auth/register",
@@ -133,7 +156,10 @@ httpClient.interceptors.response.use(
             }
         }
 
-        const originalRequest = error.config as (InternalAxiosRequestConfig & { _retry?: boolean }) | undefined;
+        const originalRequest = error.config as (InternalAxiosRequestConfig & {
+            _retry?: boolean;
+            skipAuthRedirect?: boolean;
+        }) | undefined;
         const requestUrl = originalRequest?.url ?? "";
         const isPublicAuthRequest = PUBLIC_AUTH_URLS.some((u) => requestUrl.includes(u));
 
@@ -183,7 +209,15 @@ httpClient.interceptors.response.use(
             }
             processQueue(refreshError);
             tokenStore.clear();
-            window.location.href = LOGIN_PAGE;
+
+            const shouldRedirectToLogin =
+                !originalRequest.skipAuthRedirect &&
+                typeof window !== "undefined" &&
+                !isPublicRoute(window.location.pathname);
+
+            if (shouldRedirectToLogin) {
+                window.location.href = LOGIN_PAGE;
+            }
             return Promise.reject(refreshError);
         } finally {
             isRefreshing = false;
